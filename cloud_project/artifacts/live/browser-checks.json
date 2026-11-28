@@ -12,15 +12,17 @@
     "Recipient reversal retains original history and restores both balances",
     "Invitation is pending before acceptance; both joint owners have access after acceptance",
     "PostgreSQL-backed insights load in the browser",
+    "PayBot returns the correct balance using local",
     "No browser JavaScript errors"
   ],
   "sent_amount_cents": 1234,
-  "sender": "cloud_sender_51afeaec",
-  "recipient": "cloud_recipient_51afeaec",
-  "account_id": "3fcfeead-ba2b-4e21-99bd-b30732bce6e0",
-  "destination_id": "32c19c0c-5065-4ac2-ad7c-0637e55427b8",
-  "transfer_id": "dc9d68c6-39a0-4518-90bf-df7645ff324d",
-  "idempotency_key": "4dc6a9f4-565d-4227-a0e7-dfcb140e60d4",
-  "reversal_id": "a5081600-52d9-49e9-abb7-b9e7a0d5f0fc",
-  "invitation_id": "435562f1-fe04-4b67-8003-358ed3a07dce"
+  "sender": "cloud_sender_db57e9ad",
+  "recipient": "cloud_recipient_db57e9ad",
+  "account_id": "73eac8be-3c45-42c1-9d46-17f643985001",
+  "destination_id": "19a549cf-86f5-4dce-825f-e64ea4618bfc",
+  "transfer_id": "ce39259a-6485-493a-be03-fc6ae83c22d4",
+  "idempotency_key": "12713a50-2e4f-472f-b728-825ea6da0b87",
+  "reversal_id": "6e80b06a-c34c-46a6-82e0-94d4626e25a2",
+  "invitation_id": "7c16cc3e-7838-40e8-b098-0ab649e2b43a",
+  "paybot_provider": "local"
 }

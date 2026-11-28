@@ -18,6 +18,7 @@ resource "aws_secretsmanager_secret" "db_admin" {
   name                    = "${var.project_name}/bootstrap-db-admin"
   description             = "RDS owner connection for the one-off database bootstrap"
   recovery_window_in_days = 0
+  kms_key_id              = data.aws_kms_alias.deployment.target_key_arn
 }
 
 resource "aws_secretsmanager_secret_version" "db_admin" {
@@ -29,6 +30,7 @@ resource "aws_secretsmanager_secret" "app" {
   name                    = "${var.project_name}/app-credentials"
   description             = "PayLink DB URL, JWT secret, and related runtime credentials"
   recovery_window_in_days = 0 # class project: allow immediate destroy/recreate
+  kms_key_id              = data.aws_kms_alias.deployment.target_key_arn
 
   tags = {
     Name = "${var.project_name}-app-secret"

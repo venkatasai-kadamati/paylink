@@ -7,14 +7,14 @@
   "fixture_users": 2,
   "originals_for_idempotency_key": 1,
   "row_counts": {
-    "account_holders": 11,
-    "account_invitations": 1,
-    "bank_accounts": 9,
+    "account_holders": 15,
+    "account_invitations": 2,
+    "bank_accounts": 12,
     "banks": 3,
-    "transfer_postings": 18,
-    "transfer_reversals": 1,
-    "transfers": 9,
-    "users": 6
+    "transfer_postings": 24,
+    "transfer_reversals": 2,
+    "transfers": 12,
+    "users": 8
   },
   "unbalanced_transfers": 0,
   "unreconciled_accounts": 0

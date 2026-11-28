@@ -198,6 +198,13 @@ def run(base, artifacts):
         assert api(recipient, base, "/insights")["weekly"]
         shot(recipient, "07-insights")
         passed("PostgreSQL-backed insights load in the browser")
+        paybot_result = api(recipient, base, "/paybot", method="POST", data={"question": "What is my balance?"})
+        assert paybot_result["provider"] in {"bedrock", "local"}
+        assert paybot_result["answer"] and any(
+            row["label"] == "Total balance" and row["value"] == "$400.00"
+            for row in paybot_result["display"]["rows"]
+        )
+        passed(f"PayBot returns the correct balance using {paybot_result['provider']}")
         assert not errors, errors
         passed("No browser JavaScript errors")
         browser.close()
@@ -207,7 +214,7 @@ def run(base, artifacts):
         "sender": username, "recipient": recipient_name, "account_id": source["id"],
         "destination_id": destination["id"], "transfer_id": transfer["id"],
         "idempotency_key": payload["idempotency_key"], "reversal_id": reversal_id,
-        "invitation_id": invite["id"],
+        "invitation_id": invite["id"], "paybot_provider": paybot_result["provider"],
     }
     (artifacts / "browser-checks.json").write_text(json.dumps(evidence, indent=2) + "\n")
 

@@ -26,6 +26,16 @@ data "aws_iam_policy_document" "ecs_execution_secrets" {
       aws_secretsmanager_secret.app.arn,
     ]
   }
+  statement {
+    sid       = "DecryptAppSecret"
+    actions   = ["kms:Decrypt"]
+    resources = [data.aws_kms_alias.deployment.target_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${var.aws_region}.amazonaws.com"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "ecs_execution_secrets" {
@@ -54,10 +64,18 @@ resource "aws_iam_role_policy" "bootstrap_execution_secrets" {
   role = aws_iam_role.bootstrap_execution.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [aws_secretsmanager_secret.db_admin.arn, aws_secretsmanager_secret.app.arn]
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = [aws_secretsmanager_secret.db_admin.arn, aws_secretsmanager_secret.app.arn]
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt"]
+        Resource  = data.aws_kms_alias.deployment.target_key_arn
+        Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.${var.aws_region}.amazonaws.com" } }
+      }
+    ]
   })
 }

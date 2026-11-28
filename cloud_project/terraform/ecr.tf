@@ -68,6 +68,6 @@ resource "aws_ecr_lifecycle_policy" "backend" {
 
 locals {
   frontend_image  = "${aws_ecr_repository.frontend[0].repository_url}:${var.image_tag}"
-  backend_image   = "${aws_ecr_repository.backend[0].repository_url}:${var.image_tag}"
+  backend_image   = "${aws_ecr_repository.backend[0].repository_url}:${coalesce(var.backend_image_tag, var.image_tag)}"
   bootstrap_image = "${aws_ecr_repository.backend[0].repository_url}:${var.image_tag}-bootstrap"
 }

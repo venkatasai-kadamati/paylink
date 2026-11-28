@@ -1,6 +1,6 @@
 # PayLink on AWS: deployment runbook
 
-**Approval required.** Do not apply, push to ECR, run AWS tasks, or destroy without explicit authorization for the exact action and class account. The application uses only the isolated Amazon RDS PostgreSQL database and synthetic fixtures. Plan for about **$116/month** at presentation capacity or **$88/month** for the single-copy profile; see [cost assumptions](COST_NOTES.md). Leave the live stack running until teardown is separately approved.
+**Approval required.** Do not apply, push to ECR, run AWS tasks, or destroy without explicit authorization for the exact action and class account. The application uses only the isolated Amazon RDS PostgreSQL database and synthetic fixtures. Plan for about **$126/month** at presentation capacity or **$98/month** for the single-copy profile; see [cost assumptions](COST_NOTES.md). Leave the live stack running until teardown is separately approved.
 
 For the full AWS service inventory and an overview, see the [AWS guide](AWS_GUIDE.md).
 
@@ -12,13 +12,13 @@ For the full AWS service inventory and an overview, see the [AWS guide](AWS_GUID
 | [Professor feedback](../../documentation/requirements/cloud%20computing/feedback%20from%20professor/feedback.md) | “Everything from start to end should be deployed using AWS through strictly Terraform IaC”; show microservices, virtualization, scaling, resilience, security and availability, and make the concept of containers clear. | Versioned S3 state and AWS infrastructure, including all three Fargate task definitions, are Terraform-managed. Docker builds release images; AWS CLI pushes artifacts and starts the already-defined one-off data task, not infrastructure. Next.js and FastAPI are independently deployable containers on AWS-managed Fargate compute. [Experiments](EXPERIMENTS.md) describes what to measure, not results. |
 | [MVP discussion and images](../../documentation/requirements/cloud%20computing/mvp%20shown%20discussion%20thread/discussion.md) | “Why separate ALB's and what is the purpose - availability?” and “Look into Fargate option through IaC”; the team's design lists RDS, ECR, NAT, and S3 state. | **One** internal ALB across two AZs routes `/api` and `/api/*` to FastAPI; the default target is Next.js. CloudFront serves HTTPS to viewers and reaches the ALB privately. RDS is isolated and uses the same migrations as the existing app. The written group guide does not mandate RDS; it is the team's AWS design and the recommendation for an AWS-only class demo, subject to approval. |
 | Professor feedback: “where does the money sit - is it real?” | Explain the balance and transfer model. | Synthetic balances and transfer postings live in PostgreSQL. Nothing connects to Zelle or any actual institution; there is no movement or custody of real money. |
-| MVP discussion extensions | PayBot/Bedrock, insights/S3, receipt uploads. | Current app containers include PayBot's local provider, PostgreSQL-backed insights, and generated transfer receipts. This baseline does **not** claim a live Bedrock integration, S3-backed insights, or receipt uploads; S3 is only for Terraform state here. Bedrock needs separate model/access approval and task-role integration; current optional adapter expects credential variables, which should not be injected as long-lived keys. |
+| MVP discussion extensions | PayBot/Bedrock, insights/S3, receipt uploads. | PayBot uses the backend ECS task role for Bedrock and can answer locally when the model is unavailable. Insights come from PostgreSQL. PayLink generates transfer receipts and queues best-effort demo notifications. S3 stores Terraform state, not banking records or uploads. |
 
 The prior EcoCraft report/deck are references for report layout and service-by-service evidence, not for PayLink's service choices. Group 3's report, slides, speaker script and confidential individual teamwork assessments are later deliverables. The discussion references `working_ui.png`, which is not included in the requirements folder; there are no new live measurements or AWS screenshots from this prep step.
 
 ## What will be created
 
-The [state root](../terraform/state/) creates four Terraform resources: one S3 bucket, its versioning, SSE-S3 encryption and all four public-access blocks. The [application root](../terraform/) plans **75 adds** for an empty foundation and **77 adds** for an empty running deployment in the mocked test (not an AWS plan). At the second apply the normal delta is two ECS desired-count updates and two scaling-resource additions. The two running profiles use the same Terraform resource types.
+The [state root](../terraform/state/) creates the S3 bucket and its versioning, encryption and public-access controls, plus the deployment KMS key and alias. The [application root](../terraform/) provisions the workload. At the second apply the normal delta is two ECS desired-count updates and two scaling-resource additions. The two running profiles use the same Terraform resource types.
 
 | Area | Application root |
 | --- | --- |
@@ -27,6 +27,7 @@ The [state root](../terraform/state/) creates four Terraform resources: one S3 b
 | Image and compute | Two ECR repos plus two retention policies; one ECS cluster plus Fargate capacity configuration; three ARM64 Fargate task definitions (Next.js, FastAPI, one-off DB bootstrap) and two ECS services. Running stage adds one backend autoscaling target and one CPU target-tracking policy (60%). |
 | Database and credentials | One private, encrypted RDS PostgreSQL 16 `db.t4g.micro` (20 GiB gp3, max 50 GiB, one-day backups) and its subnet group; two Secrets Manager secrets and two versions; three generated passwords/keys; three IAM roles, two managed-policy attachments and two inline policies. FastAPI only receives the restricted `paylink_api` URL and JWT key. The bootstrap execution role alone can read the owner URL. |
 | Monitoring | Two CloudWatch log groups (7-day retention), one dashboard, three explicit alarms (ECS, ALB, RDS). AWS may create service-managed objects including CloudFront origin network interfaces, service-linked roles and scaling alarms; they are not separate Terraform plan entries. |
+| Integrations | A CloudFront WAF web ACL, an SNS topic for the three explicit alarms, an SQS FIFO queue and dead-letter queue, an SES configuration set, and the IAM role and policy for backend integrations. The deployment KMS key protects these messaging resources (SNS and SQS), state, logs and application secrets. |
 
 One NAT retains the demonstrated private topology without paying for duplicate NAT/endpoint capacity; losing its AZ can block new task starts and AWS API egress, even if healthy tasks in the other AZ continue serving. The cheaper profile starts one task per tier and disables the RDS standby, so it cannot demonstrate the same failover. Use the full profile when capturing availability evidence; neither profile is a production banking deployment.
 
@@ -58,9 +59,9 @@ docker build -f cloud_project/docker/migrate.Dockerfile -t paylink-cloud-smoke-b
 
 ## 2. After explicit approval: provision state and foundation
 
-**Existing deployment:** The application uses the versioned, encrypted S3 backend in `us-east-1` at `paylink/terraform.tfstate`, with a native S3 lockfile. Reconnect with the existing bucket and key; do not run the bucket-creation or foundation steps again. With authorized read-only credentials, use `aws s3api head-object` for that bucket and key to confirm it exists without downloading state, and `terraform state list` from the initialized application root to confirm it has the expected resources. If either check fails, stop; do not initialize or apply against a replacement key. No state migration is needed to reconnect.
+**Existing deployment:** The application uses the versioned, KMS-encrypted S3 backend in `us-east-1` at `paylink/terraform.tfstate`, with a native S3 lockfile. Reconnect with the same bucket, state object key and KMS key; do not run the bucket-creation or foundation steps again. With authorized read-only credentials, use `aws s3api head-object` for that bucket and object key to confirm it exists without downloading state, and `terraform state list` from the initialized application root to confirm it has the expected resources. If either check fails, stop; do not initialize or apply against a replacement key. No state migration is needed to reconnect.
 
-**New deployment only:** Keep the bucket-bootstrap root's local state private and persistent, backed up in an encrypted location outside Git. It tracks only the bucket and its controls, not the application. It must not use the bucket it creates and later removes as its own backend. If an independent, retained administrative state bucket is provided, migrate only this root with `terraform init -migrate-state` to a distinct encrypted, locked key after verifying ownership and backing up the local state. Keep application state and plans out of Git; they can contain credentials despite redacted CLI output.
+**New deployment only:** Keep the bucket-bootstrap root's local state private and persistent, backed up in an encrypted location outside Git. It tracks the bucket, its controls, and the deployment KMS key, not the application. It must not use the bucket it creates and later removes as its own backend. If an independent, retained administrative state bucket is provided, migrate only this root with `terraform init -migrate-state` to a distinct encrypted, locked key after verifying ownership and backing up the local state. Keep application state and plans out of Git; they can contain credentials despite redacted CLI output.
 
 ```bash
 umask 077
@@ -68,23 +69,26 @@ export AWS_REGION=us-east-1
 export AWS_DEFAULT_REGION="$AWS_REGION"
 STATE=cloud_project/terraform/state
 APP=cloud_project/terraform
+PROJECT_NAME=paylink-example # Choose a short, unused name for the new stack.
 terraform -chdir="$STATE" init -input=false
-terraform -chdir="$STATE" plan -out=state.tfplan
+terraform -chdir="$STATE" plan -var="project_name=$PROJECT_NAME" -out=state.tfplan
 terraform -chdir="$STATE" show state.tfplan
 # Review the state-bucket plan before applying it.
 terraform -chdir="$STATE" apply state.tfplan
 BUCKET=$(terraform -chdir="$STATE" output -raw bucket)
+KMS_KEY=$(terraform -chdir="$STATE" output -raw kms_key_arn)
 ```
 
-Allow up to 15 minutes for newly enabled S3 versioning to propagate before the first state write. Treat old S3 state versions as sensitive. The backend role needs listing for the state bucket, read/write for the exact state key, and read/write/delete for its `.tflock` object.
+Allow up to 15 minutes for newly enabled S3 versioning to propagate before the first state write. Treat old S3 state versions as sensitive. The backend role needs listing for the state bucket, read/write for the exact state key, read/write/delete for its `.tflock` object, and permission to use the chosen KMS key for state encryption and decryption.
 
 ```bash
 terraform -chdir="$APP" init -reconfigure -input=false \
-  -backend-config="bucket=$BUCKET" -backend-config="region=$AWS_REGION"
+  -backend-config="bucket=$BUCKET" -backend-config="region=$AWS_REGION" \
+  -backend-config="kms_key_id=$KMS_KEY"
 cp "$APP/terraform.tfvars.example" "$APP/terraform.tfvars"
 ```
 
-In `terraform.tfvars`, choose a unique short `project_name` in the class account, set `image_tag` to a fresh release identifier (e.g. `git rev-parse --short=12 HEAD`), and leave `enable_app_services = false`. Keep the presentation defaults (frontend/backend 2/2, backend 2–4, Multi-AZ DB) or set frontend/backend desired count and backend minimum to 1, backend maximum to 2 and `db_multi_az = false` for rehearsal. Leave `public_demo_enabled = true` only for the authorized synthetic demo window. Any release or demo-flag change requires a new image tag and image build; Next.js embeds the public flag at build time.
+In `terraform.tfvars`, set `project_name` to the same name used for the state root, set `image_tag` to a fresh release identifier (e.g. `git rev-parse --short=12 HEAD`), and leave `enable_app_services = false`. Keep the presentation defaults (frontend/backend 2/2, backend 2–4, Multi-AZ DB) or set frontend/backend desired count and backend minimum to 1, backend maximum to 2 and `db_multi_az = false` for rehearsal. Leave `public_demo_enabled = true` only for the authorized synthetic demo window. Any release or demo-flag change requires a new image tag and image build; Next.js embeds the public flag at build time. For an update limited to FastAPI, use `backend_image_tag` to leave the website and bootstrap images unchanged.
 
 ```bash
 terraform -chdir="$APP" plan -input=false -out=foundation.tfplan

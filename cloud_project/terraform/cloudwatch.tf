@@ -8,6 +8,7 @@ resource "aws_cloudwatch_metric_alarm" "backend_cpu_high" {
   statistic           = "Average"
   threshold           = 70
   alarm_description   = "Backend ECS CPU > 70% for 2 minutes (scaling / capacity signal)"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
 
   dimensions = {
     ClusterName = aws_ecs_cluster.main.name
@@ -25,6 +26,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_hosts" {
   statistic           = "Average"
   threshold           = 0
   alarm_description   = "ALB reports unhealthy targets - check ECS tasks / health checks"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
 
   dimensions = {
     LoadBalancer = aws_lb.app.arn_suffix
@@ -42,6 +44,7 @@ resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {
   statistic           = "Average"
   threshold           = 80
   alarm_description   = "RDS CPU high - capacity / query investigation"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
 
   dimensions = {
     DBInstanceIdentifier = aws_db_instance.main.id

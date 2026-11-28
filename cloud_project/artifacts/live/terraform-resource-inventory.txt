@@ -1,7 +1,9 @@
 data.aws_availability_zones.available
+data.aws_caller_identity.current
 data.aws_ec2_managed_prefix_list.cloudfront_origin_facing
 data.aws_iam_policy_document.ecs_execution_secrets
 data.aws_iam_policy_document.ecs_task_assume
+data.aws_kms_alias.deployment
 aws_appautoscaling_policy.backend_cpu[0]
 aws_appautoscaling_target.backend[0]
 aws_cloudfront_distribution.app
@@ -26,9 +28,11 @@ aws_ecs_task_definition.backend
 aws_ecs_task_definition.bootstrap
 aws_ecs_task_definition.frontend
 aws_eip.nat[0]
+aws_iam_role.backend_task
 aws_iam_role.bootstrap_execution
 aws_iam_role.ecs_execution
 aws_iam_role.ecs_task
+aws_iam_role_policy.backend_services
 aws_iam_role_policy.bootstrap_execution_secrets
 aws_iam_role_policy.ecs_execution_secrets
 aws_iam_role_policy_attachment.bootstrap_execution_managed
@@ -60,6 +64,12 @@ aws_security_group.alb
 aws_security_group.ecs_backend
 aws_security_group.ecs_frontend
 aws_security_group.rds
+aws_sesv2_configuration_set.notifications
+aws_sns_topic.alarms
+aws_sns_topic_policy.alarms
+aws_sqs_queue.notification_failures
+aws_sqs_queue.notifications
+aws_sqs_queue_redrive_allow_policy.notification_failures
 aws_subnet.app[0]
 aws_subnet.app[1]
 aws_subnet.db[0]
@@ -76,6 +86,7 @@ aws_vpc_security_group_ingress_rule.alb_http_from_cloudfront
 aws_vpc_security_group_ingress_rule.backend_from_alb
 aws_vpc_security_group_ingress_rule.frontend_from_alb
 aws_vpc_security_group_ingress_rule.rds_from_backend
+aws_wafv2_web_acl.cloudfront
 random_password.api
 random_password.db
 random_password.jwt

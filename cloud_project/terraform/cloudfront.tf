@@ -45,6 +45,7 @@ resource "aws_cloudfront_distribution" "app" {
   comment             = "${var.project_name} - CloudFront VPC origin to internal ALB"
   default_root_object = ""
   price_class         = "PriceClass_100" # US/Canada/Europe — cheaper for class
+  web_acl_id          = aws_wafv2_web_acl.cloudfront.arn
 
   origin {
     domain_name = aws_lb.app.dns_name

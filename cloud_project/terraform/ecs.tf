@@ -1,11 +1,13 @@
 resource "aws_cloudwatch_log_group" "frontend" {
   name              = "/ecs/${var.project_name}/frontend"
   retention_in_days = var.log_retention_days
+  kms_key_id        = data.aws_kms_alias.deployment.target_key_arn
 }
 
 resource "aws_cloudwatch_log_group" "backend" {
   name              = "/ecs/${var.project_name}/backend"
   retention_in_days = var.log_retention_days
+  kms_key_id        = data.aws_kms_alias.deployment.target_key_arn
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -82,7 +84,12 @@ resource "aws_ecs_task_definition" "backend" {
   cpu                      = var.backend_cpu
   memory                   = var.backend_memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = var.enable_backend_integrations ? aws_iam_role.backend_task.arn : aws_iam_role.ecs_task.arn
+  skip_destroy             = true
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -101,12 +108,19 @@ resource "aws_ecs_task_definition" "backend" {
           protocol      = "tcp"
         }
       ]
-      environment = [
+      environment = concat([
         { name = "PORT", value = "8000" },
         { name = "COOKIE_SECURE", value = "true" },
         { name = "PUBLIC_DEMO_ENABLED", value = var.public_demo_enabled ? "true" : "false" },
-        { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.app.domain_name}" }
-      ]
+        { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.app.domain_name}" },
+        ], var.enable_backend_integrations ? [
+        { name = "PAYBOT_PROVIDER", value = "bedrock" },
+        { name = "PAYBOT_BEDROCK_MODEL_ID", value = var.paybot_model_id },
+        { name = "PAYLINK_NOTIFICATION_QUEUE_URL", value = aws_sqs_queue.notifications.url },
+        { name = "PAYLINK_EMAIL_FROM", value = coalesce(var.notification_from_email, "disabled") },
+        { name = "PAYLINK_EMAIL_DEMO_RECIPIENT", value = coalesce(var.notification_to_email, "disabled") },
+        { name = "PAYLINK_SES_CONFIGURATION_SET", value = aws_sesv2_configuration_set.notifications.configuration_set_name },
+      ] : [])
       secrets = [
         {
           name      = "DATABASE_URL"
@@ -173,7 +187,7 @@ resource "aws_ecs_service" "backend" {
     container_port   = 8000
   }
 
-  deployment_minimum_healthy_percent = 50
+  deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
 
   depends_on = [
@@ -181,6 +195,7 @@ resource "aws_ecs_service" "backend" {
     aws_secretsmanager_secret_version.app,
     aws_iam_role_policy_attachment.ecs_execution_managed,
     aws_iam_role_policy.ecs_execution_secrets,
+    aws_iam_role_policy.backend_services,
   ]
 }
 

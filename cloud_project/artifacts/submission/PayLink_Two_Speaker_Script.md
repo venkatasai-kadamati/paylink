@@ -6,7 +6,7 @@
 
 **Sai:** “Think about the last time you split lunch with somebody. The button says ‘Send,’ but behind it the application has to do three things correctly: check that it’s really you, move the right amount, and record what happened so both people see the same result. That’s what we built with PayLink. It’s a simulation, so the money and banks are fictional.”
 
-“You can open an account, send a payment, or invite someone to share an account. The activity screen lets you see the receipt and export your history. If somebody sends you the wrong amount, you can return it without losing the original record. We’ll show you that flow live. It runs on 12 AWS services, with one application database: Amazon RDS PostgreSQL.”
+“You can open an account, send a payment, or invite someone to share an account. If somebody sends you the wrong amount, you can return it without losing the original record. We’ll show you that flow live. It runs on 18 AWS services, with one application database: Amazon RDS PostgreSQL.”
 
 “Siddhardth, what actually changes when I press Send?”
 
@@ -20,19 +20,19 @@
 
 ## Slides 6–8 · 2:40–4:15 · Sai
 
-**Sai:** “Follow the arrow from the top. Your browser lands at CloudFront over HTTPS. CloudFront takes the request through its private VPC origin to one internal load balancer. It’s one load balancer across two zones, not a separate load balancer in each zone.”
+**Sai:** “Follow the arrow from the top. Your browser lands at CloudFront over HTTPS. AWS WAF filters common web threats and rate-limits sign-in and transfer requests. CloudFront then reaches one private load balancer in our VPC across two zones.”
 
 “The default route goes to Next.js on port 3000. The API path goes to FastAPI on port 8000. The tasks have private addresses, and the database is in a different subnet tier. Only the backend security group can reach port 5432.”
 
 “That NAT box lets the private app tasks make outbound connections. The browser comes in through CloudFront, not through the NAT gateway.”
 
-“Next.js runs as a server in a container. We use S3 for a different job: it stores Terraform’s record of the AWS resources. That record is encrypted and versioned, and a lockfile keeps two people from changing it at the same time.”
+“Next.js runs as a server in a container. S3 does a different job: it stores Terraform’s record of the AWS resources. KMS encrypts that record, S3 keeps older versions, and a lockfile keeps two people from changing it at the same time.”
 
 ## Slide 9 · 4:15–5:15 · Siddhardth
 
 **Siddhardth:** “ECR stores the container images, and Fargate runs the web app and API. The PostgreSQL database sits in private RDS with demo accounts and payments. When you send a payment, FastAPI checks who you are before asking PostgreSQL to record it.”
 
-“Secrets Manager gives the API its database credentials. Those credentials let the API use the transfer function, but they don’t let it rewrite an account balance directly.”
+“The API’s IAM role lets it use AWS services. Secrets Manager provides its database credentials. Those credentials let the API use the transfer function, but they don’t let it rewrite an account balance directly.”
 
 “Sai, let’s send a payment and look at both sides.”
 
@@ -52,12 +52,12 @@
 
 “We checked below the API too. A one-off task inside the VPC ran a read-only RDS query. It found one original for the request key, four postings across the payment and the return, two joint holders, and zero unbalanced transfers or unreconciled accounts. That’s stronger evidence than a green health endpoint.”
 
-“We also have CloudWatch to see what’s happening while the app runs. Its dashboard shows things like response time and database connections. If a load balancer target becomes unhealthy or CPU use gets too high, CloudWatch has alarms for those cases.”
+“We also have CloudWatch to see what’s happening while the app runs. It tracks response time and database connections. Three alarms use an encrypted SNS topic. And if you ask PayBot for your balance, it can use Amazon Bedrock. Our test got the correct answer locally when Nova Lite was throttled.”
 
 ## Slides 13–15 · 10:35–12:05 · Siddhardth, then Sai
 
-**Siddhardth:** “We chose Fargate so we wouldn’t have a server to maintain, and RDS keeps the demo database inside the same private network. For low demo traffic, it would cost about eighty-eight dollars per month before credits. The biggest line item is the NAT gateway and its public IP address.”
+**Siddhardth:** “Did you notice the transfer went through without waiting for an email? SQS queues the receipt and invitation jobs separately. We set up SES for email, but this account is in the sandbox and has no verified addresses, so it didn’t send messages. The live test did confirm both jobs reached the queue.”
 
-“There’s one frontend task and one API task. The API can scale to two when CPU usage rises. For a larger class demo, we could add a standby database in a second availability zone.”
+“KMS also protects the queues, logs and credentials. RDS keeps its original encryption key. There’s one frontend task and one API task; Application Auto Scaling can add a second API task. The low-traffic estimate is about ninety-eight dollars per month before credits and usage charges.”
 
 **Sai:** “The key point is that a payment isn’t just a success message. You can follow it from the browser to the database and see the same result in both users’ histories. Thanks—we’re happy to take questions.”

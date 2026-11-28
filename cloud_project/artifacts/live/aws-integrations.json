@@ -1,0 +1,63 @@
+{
+  "bedrock": {
+    "ecs_role_authorization": "allowed",
+    "live_paybot_provider": "local",
+    "model": "amazon.nova-lite-v1:0",
+    "test_invocation": "ThrottlingException"
+  },
+  "ecs": {
+    "paylink-class-demo-backend": 1,
+    "paylink-class-demo-frontend": 1
+  },
+  "kms": {
+    "deployment_key": "arn:aws:kms:us-east-1:223662763933:key/ec2ab45e-62ff-4d82-9b11-8bc1518095ea",
+    "protects": [
+      "S3 application state",
+      "CloudWatch logs",
+      "Secrets Manager",
+      "SQS",
+      "SNS"
+    ],
+    "rds_original_key_preserved": true,
+    "s3_state_encryption": "aws:kms"
+  },
+  "ses": {
+    "configuration_set": "paylink-class-demo-notifications",
+    "email_delivery": "disabled",
+    "sandbox": true,
+    "verified_identities": 0
+  },
+  "sns": {
+    "alarm_actions": [
+      "paylink-class-demo-alb-unhealthy-hosts",
+      "paylink-class-demo-backend-cpu-high",
+      "paylink-class-demo-rds-cpu-high"
+    ],
+    "cloudwatch_publish_allowed": true,
+    "confirmed_subscriptions": 0,
+    "encrypted": true
+  },
+  "sqs": {
+    "notification-failures": {
+      "fifo": true,
+      "messages": 0
+    },
+    "notifications": {
+      "fifo": true,
+      "messages": 2,
+      "redrive": {
+        "deadLetterTargetArn": "arn:aws:sqs:us-east-1:223662763933:paylink-class-demo-notification-failures.fifo",
+        "maxReceiveCount": 5
+      }
+    }
+  },
+  "waf": {
+    "attached_to_cloudfront": true,
+    "rules": {
+      "AWSManagedRulesCommonRuleSet": null,
+      "AWSManagedRulesSQLiRuleSet": null,
+      "SignIn": 100,
+      "Transfers": 150
+    }
+  }
+}
