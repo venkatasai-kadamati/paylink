@@ -2,13 +2,13 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 
 def test_custom_domains_and_cloudfront_are_allowed_origins(monkeypatch):
-    origins = ('https://dza8myi3womws.cloudfront.net', 'https://pay-links.com', 'https://www.pay-links.com')
+    origins = ('https://dza8myi3womws.cloudfront.net', 'https://paylinks.me', 'https://www.paylinks.me')
     monkeypatch.setenv('APP_ORIGIN', origins[0])
     monkeypatch.setenv('APP_ADDITIONAL_ORIGINS', ','.join(origins[1:]))
     client = TestClient(app)
     for origin in origins:
         assert client.post('/api/auth/logout', headers={'Origin': origin}).status_code == 200
-    assert client.post('/api/auth/logout', headers={'Origin': 'https://pay-links.com.example'}).status_code == 403
+    assert client.post('/api/auth/logout', headers={'Origin': 'https://paylinks.me.example'}).status_code == 403
     assert client.post('/api/auth/logout', headers={'Origin': origins[1], 'Sec-Fetch-Site': 'cross-site'}).status_code == 403
 
 def test_workspace_bootstrap_matches_scoped_endpoints_and_validates_session(monkeypatch):

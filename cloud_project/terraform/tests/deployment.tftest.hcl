@@ -69,14 +69,14 @@ run "public_dns_delegation" {
       arn = "arn:aws:acm:us-east-1:123456789012:certificate/example"
       domain_validation_options = [
         {
-          domain_name           = "pay-links.com"
-          resource_record_name  = "_apex.pay-links.com."
+          domain_name           = "paylinks.me"
+          resource_record_name  = "_apex.paylinks.me."
           resource_record_type  = "CNAME"
           resource_record_value = "_validation.acm-validations.aws."
         },
         {
-          domain_name           = "www.pay-links.com"
-          resource_record_name  = "_www.www.pay-links.com."
+          domain_name           = "www.paylinks.me"
+          resource_record_name  = "_www.www.paylinks.me."
           resource_record_type  = "CNAME"
           resource_record_value = "_validation.acm-validations.aws."
         },
@@ -102,24 +102,24 @@ run "public_dns_delegation" {
   }
 
   assert {
-    condition     = aws_route53_zone.public[0].name == "pay-links.com" && length(output.public_dns_name_servers) == 4
-    error_message = "The hosted zone should use pay-links.com and expose its four assigned nameservers."
+    condition     = aws_route53_zone.public[0].name == "paylinks.me" && length(output.public_dns_name_servers) == 4
+    error_message = "The hosted zone should use paylinks.me and expose its four assigned nameservers."
   }
 
   assert {
     condition = (
-      aws_acm_certificate.public[0].domain_name == "pay-links.com" &&
-      contains(aws_acm_certificate.public[0].subject_alternative_names, "www.pay-links.com") &&
+      aws_acm_certificate.public[0].domain_name == "paylinks.me" &&
+      contains(aws_acm_certificate.public[0].subject_alternative_names, "www.paylinks.me") &&
       aws_acm_certificate.public[0].validation_method == "DNS" &&
-      aws_route53_record.certificate_validation["pay-links.com"].name == "_apex.pay-links.com." &&
-      aws_route53_record.certificate_validation["www.pay-links.com"].name == "_www.www.pay-links.com."
+      aws_route53_record.certificate_validation["paylinks.me"].name == "_apex.paylinks.me." &&
+      aws_route53_record.certificate_validation["www.paylinks.me"].name == "_www.www.paylinks.me."
     )
     error_message = "ACM should validate the apex and www through DNS."
   }
 
   assert {
     condition = (
-      toset(aws_cloudfront_distribution.app.aliases) == toset(["pay-links.com", "www.pay-links.com"]) &&
+      toset(aws_cloudfront_distribution.app.aliases) == toset(["paylinks.me", "www.paylinks.me"]) &&
       !aws_cloudfront_distribution.app.viewer_certificate[0].cloudfront_default_certificate &&
       aws_cloudfront_distribution.app.viewer_certificate[0].acm_certificate_arn == aws_acm_certificate.public[0].arn &&
       aws_cloudfront_distribution.app.viewer_certificate[0].ssl_support_method == "sni-only" &&
@@ -130,14 +130,14 @@ run "public_dns_delegation" {
 
   assert {
     condition = (
-      toset(keys(aws_route53_record.cloudfront)) == toset(["pay-links.com:A", "pay-links.com:AAAA", "www.pay-links.com:A", "www.pay-links.com:AAAA"]) &&
+      toset(keys(aws_route53_record.cloudfront)) == toset(["paylinks.me:A", "paylinks.me:AAAA", "www.paylinks.me:A", "www.paylinks.me:AAAA"]) &&
       alltrue([for record in aws_route53_record.cloudfront : record.alias[0].name == "dza8myi3womws.cloudfront.net"])
     )
     error_message = "Both domains should resolve to CloudFront over IPv4 and IPv6."
   }
 
   assert {
-    condition     = local.additional_app_origins == "https://pay-links.com,https://www.pay-links.com"
+    condition     = local.additional_app_origins == "https://paylinks.me,https://www.paylinks.me"
     error_message = "The backend should receive the HTTPS apex and www as additional origins."
   }
 }

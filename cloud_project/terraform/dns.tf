@@ -1,11 +1,11 @@
 variable "public_dns_domain" {
-  description = "Optional public domain override. The live PayLink class stack defaults to pay-links.com."
+  description = "Optional public domain override. The live PayLink class stack defaults to paylinks.me."
   type        = string
   default     = null
 }
 
 locals {
-  public_dns_domain      = var.public_dns_domain != null ? var.public_dns_domain : (var.project_name == "paylink-class-demo" ? "pay-links.com" : null)
+  public_dns_domain      = var.public_dns_domain != null ? var.public_dns_domain : (var.project_name == "paylink-class-demo" ? "paylinks.me" : null)
   public_dns_names       = local.public_dns_domain == null ? [] : [local.public_dns_domain, "www.${local.public_dns_domain}"]
   additional_app_origins = join(",", [for host in local.public_dns_names : "https://${host}"])
   acm_validation_records = {
