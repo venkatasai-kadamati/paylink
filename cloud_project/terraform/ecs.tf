@@ -113,7 +113,9 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "COOKIE_SECURE", value = "true" },
         { name = "PUBLIC_DEMO_ENABLED", value = var.public_demo_enabled ? "true" : "false" },
         { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.app.domain_name}" },
-        ], var.enable_backend_integrations ? [
+        ], local.additional_app_origins != "" ? [
+        { name = "APP_ADDITIONAL_ORIGINS", value = local.additional_app_origins },
+        ] : [], var.enable_backend_integrations ? [
         { name = "PAYBOT_PROVIDER", value = "bedrock" },
         { name = "PAYBOT_BEDROCK_MODEL_ID", value = var.paybot_model_id },
         { name = "PAYLINK_NOTIFICATION_QUEUE_URL", value = aws_sqs_queue.notifications.url },

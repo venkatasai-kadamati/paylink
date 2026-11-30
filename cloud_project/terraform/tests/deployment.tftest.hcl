@@ -14,14 +14,25 @@ mock_provider "aws" {
   }
 }
 
+mock_provider "aws" {
+  alias = "us_east_1"
+}
+
 mock_provider "random" {}
 
 run "foundation_before_bootstrap" {
   command = plan
 
   assert {
-    condition     = length(aws_route53_zone.public) == 0 && output.public_dns_name_servers == null
-    error_message = "Deployments without an explicit public domain should not create a hosted zone."
+    condition = (
+      length(aws_route53_zone.public) == 0 &&
+      length(aws_acm_certificate.public) == 0 &&
+      length(aws_acm_certificate_validation.public) == 0 &&
+      length(aws_route53_record.certificate_validation) == 0 &&
+      length(aws_route53_record.cloudfront) == 0 &&
+      output.public_dns_name_servers == null
+    )
+    error_message = "Deployments without a public domain should not create a hosted zone, certificate, or DNS records."
   }
 
   assert {
@@ -48,7 +59,38 @@ run "public_dns_delegation" {
   command = plan
 
   variables {
-    public_dns_domain = "pay-links.com"
+    project_name = "paylink-class-demo"
+  }
+
+  override_resource {
+    target          = aws_acm_certificate.public[0]
+    override_during = plan
+    values = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/example"
+      domain_validation_options = [
+        {
+          domain_name           = "pay-links.com"
+          resource_record_name  = "_apex.pay-links.com."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_validation.acm-validations.aws."
+        },
+        {
+          domain_name           = "www.pay-links.com"
+          resource_record_name  = "_www.www.pay-links.com."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_validation.acm-validations.aws."
+        },
+      ]
+    }
+  }
+
+  override_resource {
+    target          = aws_cloudfront_distribution.app
+    override_during = plan
+    values = {
+      domain_name    = "dza8myi3womws.cloudfront.net"
+      hosted_zone_id = "Z2FDTNDATAQYW2"
+    }
   }
 
   override_resource {
@@ -62,6 +104,41 @@ run "public_dns_delegation" {
   assert {
     condition     = aws_route53_zone.public[0].name == "pay-links.com" && length(output.public_dns_name_servers) == 4
     error_message = "The hosted zone should use pay-links.com and expose its four assigned nameservers."
+  }
+
+  assert {
+    condition = (
+      aws_acm_certificate.public[0].domain_name == "pay-links.com" &&
+      contains(aws_acm_certificate.public[0].subject_alternative_names, "www.pay-links.com") &&
+      aws_acm_certificate.public[0].validation_method == "DNS" &&
+      aws_route53_record.certificate_validation["pay-links.com"].name == "_apex.pay-links.com." &&
+      aws_route53_record.certificate_validation["www.pay-links.com"].name == "_www.www.pay-links.com."
+    )
+    error_message = "ACM should validate the apex and www through DNS."
+  }
+
+  assert {
+    condition = (
+      toset(aws_cloudfront_distribution.app.aliases) == toset(["pay-links.com", "www.pay-links.com"]) &&
+      !aws_cloudfront_distribution.app.viewer_certificate[0].cloudfront_default_certificate &&
+      aws_cloudfront_distribution.app.viewer_certificate[0].acm_certificate_arn == aws_acm_certificate.public[0].arn &&
+      aws_cloudfront_distribution.app.viewer_certificate[0].ssl_support_method == "sni-only" &&
+      aws_cloudfront_distribution.app.viewer_certificate[0].minimum_protocol_version == "TLSv1.2_2021"
+    )
+    error_message = "CloudFront should use the validated ACM certificate and both domain aliases."
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_route53_record.cloudfront)) == toset(["pay-links.com:A", "pay-links.com:AAAA", "www.pay-links.com:A", "www.pay-links.com:AAAA"]) &&
+      alltrue([for record in aws_route53_record.cloudfront : record.alias[0].name == "dza8myi3womws.cloudfront.net"])
+    )
+    error_message = "Both domains should resolve to CloudFront over IPv4 and IPv6."
+  }
+
+  assert {
+    condition     = local.additional_app_origins == "https://pay-links.com,https://www.pay-links.com"
+    error_message = "The backend should receive the HTTPS apex and www as additional origins."
   }
 }
 

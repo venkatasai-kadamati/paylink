@@ -57,8 +57,9 @@ app = FastAPI(title='PayLink API', version='1.0.0', lifespan=lifespan)
 async def security_headers(request: Request, call_next):
     origin = request.headers.get('origin')
     if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-        allowed = os.getenv('APP_ORIGIN', 'http://localhost:3000')
-        if origin and origin != allowed:
+        primary_origin = os.getenv('APP_ORIGIN', 'http://localhost:3000')
+        additional_origins = os.getenv('APP_ADDITIONAL_ORIGINS', '').split(',')
+        if origin and origin != primary_origin and origin not in additional_origins:
             return Response('Origin not permitted', status_code=403)
         if request.headers.get('sec-fetch-site') == 'cross-site':
             return Response('Cross-site request not permitted', status_code=403)

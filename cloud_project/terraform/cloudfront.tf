@@ -46,6 +46,7 @@ resource "aws_cloudfront_distribution" "app" {
   default_root_object = ""
   price_class         = "PriceClass_100" # US/Canada/Europe — cheaper for class
   web_acl_id          = aws_wafv2_web_acl.cloudfront.arn
+  aliases             = local.public_dns_names
 
   origin {
     domain_name = aws_lb.app.dns_name
@@ -89,7 +90,10 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = local.public_dns_domain == null
+    acm_certificate_arn            = one(aws_acm_certificate_validation.public[*].certificate_arn)
+    ssl_support_method             = local.public_dns_domain == null ? null : "sni-only"
+    minimum_protocol_version       = local.public_dns_domain == null ? null : "TLSv1.2_2021"
   }
 
   tags = {
