@@ -227,7 +227,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     base = args.url.rstrip("/")
     url = urlsplit(base)
-    if not args.allow_synthetic_writes or url.scheme != "https" or not url.netloc.endswith(".cloudfront.net") or url.path or url.query or url.fragment:
-        parser.error("An approved disposable CloudFront HTTPS URL and --allow-synthetic-writes are required.")
+    rehearsal_host = url.netloc.endswith(".cloudfront.net") or url.netloc in {"paylinks.me", "www.paylinks.me"}
+    if not args.allow_synthetic_writes or url.scheme != "https" or not rehearsal_host or url.path or url.query or url.fragment:
+        parser.error("An approved CloudFront or PayLink rehearsal HTTPS URL and --allow-synthetic-writes are required.")
     args.artifacts.mkdir(parents=True, exist_ok=True)
     run(base, args.artifacts)
