@@ -1,0 +1,28 @@
+{
+  "url": "https://dza8myi3womws.cloudfront.net",
+  "checks": [
+    "CloudFront HTTPS, API and PostgreSQL health; signed-out accounts return 401",
+    "Sai demo login, secure session reload and logout",
+    "Siddhardth demo login, secure session reload and logout",
+    "Two synthetic registrations each create one $200 starter account",
+    "Password login succeeds; wrong password is rejected with visible feedback",
+    "Account opening and username recipient lookup",
+    "Transfer UI, insufficient funds, invalid amount, and duplicate key produce one balanced debit/credit",
+    "Transfer history persists after reload and exports to CSV",
+    "Recipient reversal retains original history and restores both balances",
+    "Invitation is pending before acceptance; both joint owners have access after acceptance",
+    "PostgreSQL-backed insights load in the browser",
+    "PayBot returns the correct balance using local",
+    "No browser JavaScript errors"
+  ],
+  "sent_amount_cents": 1234,
+  "sender": "cloud_sender_db57e9ad",
+  "recipient": "cloud_recipient_db57e9ad",
+  "account_id": "73eac8be-3c45-42c1-9d46-17f643985001",
+  "destination_id": "19a549cf-86f5-4dce-825f-e64ea4618bfc",
+  "transfer_id": "ce39259a-6485-493a-be03-fc6ae83c22d4",
+  "idempotency_key": "12713a50-2e4f-472f-b728-825ea6da0b87",
+  "reversal_id": "6e80b06a-c34c-46a6-82e0-94d4626e25a2",
+  "invitation_id": "7c16cc3e-7838-40e8-b098-0ab649e2b43a",
+  "paybot_provider": "local"
+}

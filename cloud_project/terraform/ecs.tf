@@ -1,11 +1,13 @@
 resource "aws_cloudwatch_log_group" "frontend" {
   name              = "/ecs/${var.project_name}/frontend"
   retention_in_days = var.log_retention_days
+  kms_key_id        = data.aws_kms_alias.deployment.target_key_arn
 }
 
 resource "aws_cloudwatch_log_group" "backend" {
   name              = "/ecs/${var.project_name}/backend"
   retention_in_days = var.log_retention_days
+  kms_key_id        = data.aws_kms_alias.deployment.target_key_arn
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -13,7 +15,7 @@ resource "aws_ecs_cluster" "main" {
 
   setting {
     name  = "containerInsights"
-    value = "enabled"
+    value = "disabled"
   }
 
   tags = {
@@ -33,10 +35,6 @@ resource "aws_ecs_cluster_capacity_providers" "main" {
   }
 }
 
-# APP_ORIGIN is updated after CloudFront exists via a second secret field pattern:
-# we inject the CloudFront domain into the task definition environment (non-secret).
-# JWT + DATABASE_URL come from Secrets Manager at task start.
-
 resource "aws_ecs_task_definition" "frontend" {
   family                   = "${var.project_name}-frontend"
   requires_compatibilities = ["FARGATE"]
@@ -46,7 +44,6 @@ resource "aws_ecs_task_definition" "frontend" {
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
 
-  # Native arm64 images from Apple Silicon / Colima builds
   runtime_platform {
     operating_system_family = "LINUX"
     cpu_architecture        = "ARM64"
@@ -67,9 +64,6 @@ resource "aws_ecs_task_definition" "frontend" {
       environment = [
         { name = "PORT", value = "3000" },
         { name = "HOSTNAME", value = "0.0.0.0" },
-        # ALB path-routes /api/* to backend; rewrite unused but keep a safe default
-        { name = "BACKEND_URL", value = "http://127.0.0.1:8000" },
-        { name = "NEXT_PUBLIC_DEMO_ENABLED", value = var.public_demo_enabled ? "true" : "false" }
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -90,7 +84,12 @@ resource "aws_ecs_task_definition" "backend" {
   cpu                      = var.backend_cpu
   memory                   = var.backend_memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = var.enable_backend_integrations ? aws_iam_role.backend_task.arn : aws_iam_role.ecs_task.arn
+  skip_destroy             = true
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -109,12 +108,21 @@ resource "aws_ecs_task_definition" "backend" {
           protocol      = "tcp"
         }
       ]
-      environment = [
+      environment = concat([
         { name = "PORT", value = "8000" },
         { name = "COOKIE_SECURE", value = "true" },
         { name = "PUBLIC_DEMO_ENABLED", value = var.public_demo_enabled ? "true" : "false" },
-        { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.app.domain_name}" }
-      ]
+        { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.app.domain_name}" },
+        ], local.additional_app_origins != "" ? [
+        { name = "APP_ADDITIONAL_ORIGINS", value = local.additional_app_origins },
+        ] : [], var.enable_backend_integrations ? [
+        { name = "PAYBOT_PROVIDER", value = "bedrock" },
+        { name = "PAYBOT_BEDROCK_MODEL_ID", value = var.paybot_model_id },
+        { name = "PAYLINK_NOTIFICATION_QUEUE_URL", value = aws_sqs_queue.notifications.url },
+        { name = "PAYLINK_EMAIL_FROM", value = coalesce(var.notification_from_email, "disabled") },
+        { name = "PAYLINK_EMAIL_DEMO_RECIPIENT", value = coalesce(var.notification_to_email, "disabled") },
+        { name = "PAYLINK_SES_CONFIGURATION_SET", value = aws_sesv2_configuration_set.notifications.configuration_set_name },
+      ] : [])
       secrets = [
         {
           name      = "DATABASE_URL"
@@ -141,7 +149,7 @@ resource "aws_ecs_service" "frontend" {
   name            = "${var.project_name}-frontend"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.frontend.arn
-  desired_count   = var.frontend_desired_count
+  desired_count   = var.enable_app_services ? var.frontend_desired_count : 0
   launch_type     = "FARGATE"
 
   network_configuration {
@@ -159,18 +167,14 @@ resource "aws_ecs_service" "frontend" {
   deployment_minimum_healthy_percent = 50
   deployment_maximum_percent         = 200
 
-  depends_on = [aws_lb_listener.http]
-
-  lifecycle {
-    ignore_changes = [desired_count]
-  }
+  depends_on = [aws_lb_listener.http, aws_iam_role_policy_attachment.ecs_execution_managed]
 }
 
 resource "aws_ecs_service" "backend" {
   name            = "${var.project_name}-backend"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.backend.arn
-  desired_count   = var.backend_desired_count
+  desired_count   = var.enable_app_services ? var.backend_desired_count : 0
   launch_type     = "FARGATE"
 
   network_configuration {
@@ -185,20 +189,21 @@ resource "aws_ecs_service" "backend" {
     container_port   = 8000
   }
 
-  deployment_minimum_healthy_percent = 50
+  deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
 
   depends_on = [
     aws_lb_listener_rule.api,
     aws_secretsmanager_secret_version.app,
+    aws_iam_role_policy_attachment.ecs_execution_managed,
+    aws_iam_role_policy.ecs_execution_secrets,
+    aws_iam_role_policy.backend_services,
   ]
-
-  lifecycle {
-    ignore_changes = [desired_count]
-  }
 }
 
 resource "aws_appautoscaling_target" "backend" {
+  count = var.enable_app_services ? 1 : 0
+
   max_capacity       = var.backend_max_capacity
   min_capacity       = var.backend_min_capacity
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.backend.name}"
@@ -207,11 +212,13 @@ resource "aws_appautoscaling_target" "backend" {
 }
 
 resource "aws_appautoscaling_policy" "backend_cpu" {
+  count = var.enable_app_services ? 1 : 0
+
   name               = "${var.project_name}-backend-cpu"
   policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.backend.resource_id
-  scalable_dimension = aws_appautoscaling_target.backend.scalable_dimension
-  service_namespace  = aws_appautoscaling_target.backend.service_namespace
+  resource_id        = aws_appautoscaling_target.backend[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.backend[0].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.backend[0].service_namespace
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {

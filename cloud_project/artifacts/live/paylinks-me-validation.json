@@ -1,0 +1,109 @@
+{
+  "certificate": {
+    "Status": "ISSUED",
+    "Names": [
+      "paylinks.me",
+      "www.paylinks.me"
+    ],
+    "Validation": [
+      {
+        "Domain": "paylinks.me",
+        "Status": "SUCCESS"
+      },
+      {
+        "Domain": "www.paylinks.me",
+        "Status": "SUCCESS"
+      }
+    ]
+  },
+  "cloudfront": {
+    "Status": "Deployed",
+    "Domain": "dza8myi3womws.cloudfront.net",
+    "Aliases": [
+      "paylinks.me",
+      "www.paylinks.me"
+    ]
+  },
+  "route53_aliases": [
+    {
+      "Name": "paylinks.me.",
+      "Type": "A",
+      "Target": "dza8myi3womws.cloudfront.net."
+    },
+    {
+      "Name": "paylinks.me.",
+      "Type": "AAAA",
+      "Target": "dza8myi3womws.cloudfront.net."
+    },
+    {
+      "Name": "www.paylinks.me.",
+      "Type": "A",
+      "Target": "dza8myi3womws.cloudfront.net."
+    },
+    {
+      "Name": "www.paylinks.me.",
+      "Type": "AAAA",
+      "Target": "dza8myi3womws.cloudfront.net."
+    }
+  ],
+  "ecs_backend": [
+    {
+      "Desired": 1,
+      "Running": 1,
+      "Deployments": [
+        {
+          "Task": "arn:aws:ecs:us-east-1:223662763933:task-definition/paylink-class-demo-backend:3",
+          "Rollout": "COMPLETED"
+        }
+      ]
+    }
+  ],
+  "https": [
+    "https://paylinks.me/ 200 TLS verified",
+    "https://paylinks.me/api/health {\"status\":\"ok\",\"database\":\"connected\",\"simulation\":true}",
+    "https://www.paylinks.me/ 200 TLS verified",
+    "https://www.paylinks.me/api/health {\"status\":\"ok\",\"database\":\"connected\",\"simulation\":true}",
+    "https://dza8myi3womws.cloudfront.net/ 200 TLS verified",
+    "https://dza8myi3womws.cloudfront.net/api/health {\"status\":\"ok\",\"database\":\"connected\",\"simulation\":true}"
+  ],
+  "browser": {
+    "url": "https://paylinks.me",
+    "checks": [
+      "CloudFront HTTPS, API and PostgreSQL health; signed-out accounts return 401",
+      "Sai demo login, secure session reload and logout",
+      "Siddhardth demo login, secure session reload and logout",
+      "Two synthetic registrations each create one $200 starter account",
+      "Password login succeeds; wrong password is rejected with visible feedback",
+      "Account opening and username recipient lookup",
+      "Transfer UI, insufficient funds, invalid amount, and duplicate key produce one balanced debit/credit",
+      "Transfer history persists after reload and exports to CSV",
+      "Recipient reversal retains original history and restores both balances",
+      "Invitation is pending before acceptance; both joint owners have access after acceptance",
+      "PostgreSQL-backed insights load in the browser",
+      "PayBot returns the correct balance using local",
+      "No browser JavaScript errors"
+    ],
+    "paybot_provider": "local"
+  },
+  "rds": {
+    "fixture_invitation": "accepted",
+    "fixture_joint_holders": 2,
+    "fixture_opening_and_restored_balance_cents": 20000,
+    "fixture_postings": 4,
+    "fixture_reversal_linked": true,
+    "fixture_users": 2,
+    "originals_for_idempotency_key": 1,
+    "row_counts": {
+      "account_holders": 19,
+      "account_invitations": 3,
+      "bank_accounts": 15,
+      "banks": 3,
+      "transfer_postings": 28,
+      "transfer_reversals": 3,
+      "transfers": 14,
+      "users": 10
+    },
+    "unbalanced_transfers": 0,
+    "unreconciled_accounts": 0
+  }
+}

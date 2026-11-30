@@ -14,12 +14,12 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from dotenv import load_dotenv
-from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, FastAPI, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from psycopg import errors
 from psycopg.rows import dict_row
-from . import paybot
+from . import notifications, paybot
 from psycopg_pool import ConnectionPool
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,8 +44,12 @@ async def lifespan(app):
     pool = ConnectionPool(os.environ['DATABASE_URL'], min_size=1, max_size=8, open=False,
                           kwargs={'row_factory': dict_row}, configure=configure_connection)
     pool.open(wait=True)
-    yield
-    pool.close()
+    stop_notifications = notifications.start_worker()
+    try:
+        yield
+    finally:
+        stop_notifications()
+        pool.close()
 
 app = FastAPI(title='PayLink API', version='1.0.0', lifespan=lifespan)
 
@@ -53,8 +57,9 @@ app = FastAPI(title='PayLink API', version='1.0.0', lifespan=lifespan)
 async def security_headers(request: Request, call_next):
     origin = request.headers.get('origin')
     if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-        allowed = os.getenv('APP_ORIGIN', 'http://localhost:3000')
-        if origin and origin != allowed:
+        primary_origin = os.getenv('APP_ORIGIN', 'http://localhost:3000')
+        additional_origins = os.getenv('APP_ADDITIONAL_ORIGINS', '').split(',')
+        if origin and origin != primary_origin and origin not in additional_origins:
             return Response('Origin not permitted', status_code=403)
         if request.headers.get('sec-fetch-site') == 'cross-site':
             return Response('Cross-site request not permitted', status_code=403)
@@ -265,13 +270,15 @@ def account_owners(account_id:UUID,user:User):
                          (account_id,)).fetchall()
 
 @app.post('/api/transfers',status_code=201)
-def send(body:TransferCreate,user:User):
+def send(body:TransferCreate,user:User,background:BackgroundTasks):
     try:
         with pool.connection() as c:
-            return c.execute('SELECT * FROM paylink.execute_transfer(%s,%s,%s,%s,%s,%s)',
+            row = c.execute('SELECT * FROM paylink.execute_transfer(%s,%s,%s,%s,%s,%s)',
                 (user['id'],body.source_account_id,body.destination_account_id,body.amount_cents,body.memo,body.idempotency_key)).fetchone()
     except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
     except errors.CheckViolation: raise HTTPException(409,'Transfer exceeds an account limit')
+    background.add_task(notifications.enqueue, "transfer", row["id"])
+    return row
 
 @app.get('/api/account-invitations')
 def invitations(user:User):
@@ -285,12 +292,14 @@ def invitations(user:User):
           JOIN paylink.users recipient ON recipient.id=i.invitee_id''', (user['id'],)).fetchall()
 
 @app.post('/api/accounts/{account_id}/invitations',status_code=201)
-def invite(account_id:UUID,body:HolderCreate,user:User):
+def invite(account_id:UUID,body:HolderCreate,user:User,background:BackgroundTasks):
     try:
         with pool.connection() as c:
-            return c.execute('SELECT * FROM paylink.send_account_invitation(%s,%s,%s)',
+            row = c.execute('SELECT * FROM paylink.send_account_invitation(%s,%s,%s)',
                              (user['id'],account_id,body.username)).fetchone()
     except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
+    background.add_task(notifications.enqueue, "invitation", row["id"])
+    return row
 
 @app.post('/api/account-invitations/{invitation_id}/decision')
 def decide_invitation(invitation_id:UUID,body:InvitationDecision,user:User):

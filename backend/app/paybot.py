@@ -231,13 +231,14 @@ def provider() -> Provider:
         return LocalProvider()
     model = os.getenv('PAYBOT_BEDROCK_MODEL_ID')
     region = os.getenv('AWS_REGION')
-    key = os.getenv('AWS_ACCESS_KEY_ID')
-    secret = os.getenv('AWS_SECRET_ACCESS_KEY')
-    if not all((model, region, key, secret)):
+    if not all((model, region)):
         return LocalProvider()
     import boto3
     from botocore.config import Config
-    client = boto3.client('bedrock-runtime', region_name=region, aws_access_key_id=key,
-                          aws_secret_access_key=secret, aws_session_token=os.getenv('AWS_SESSION_TOKEN'),
-                          config=Config(connect_timeout=3, read_timeout=8, retries={'total_max_attempts': 1}))
+    from botocore.exceptions import BotoCoreError, ClientError
+    try:
+        client = boto3.client('bedrock-runtime', region_name=region,
+                              config=Config(connect_timeout=3, read_timeout=8, retries={'total_max_attempts': 1}))
+    except (BotoCoreError, ClientError):
+        return LocalProvider()
     return BedrockProvider(client, model)

@@ -27,6 +27,12 @@ resource "aws_cloudfront_vpc_origin" "alb" {
   tags = {
     Name = "${var.project_name}-vpc-origin"
   }
+
+  depends_on = [
+    aws_internet_gateway.main,
+    aws_lb_listener.http,
+    aws_vpc_security_group_ingress_rule.alb_http_from_cloudfront,
+  ]
 }
 
 locals {
@@ -39,6 +45,8 @@ resource "aws_cloudfront_distribution" "app" {
   comment             = "${var.project_name} - CloudFront VPC origin to internal ALB"
   default_root_object = ""
   price_class         = "PriceClass_100" # US/Canada/Europe — cheaper for class
+  web_acl_id          = aws_wafv2_web_acl.cloudfront.arn
+  aliases             = local.public_dns_names
 
   origin {
     domain_name = aws_lb.app.dns_name
@@ -82,8 +90,10 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
+    cloudfront_default_certificate = local.public_dns_domain == null
+    acm_certificate_arn            = one(aws_acm_certificate_validation.public[*].certificate_arn)
+    ssl_support_method             = local.public_dns_domain == null ? null : "sni-only"
+    minimum_protocol_version       = local.public_dns_domain == null ? null : "TLSv1.2_2021"
   }
 
   tags = {
