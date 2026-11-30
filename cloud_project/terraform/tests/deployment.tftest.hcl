@@ -20,6 +20,11 @@ run "foundation_before_bootstrap" {
   command = plan
 
   assert {
+    condition     = length(aws_route53_zone.public) == 0 && output.public_dns_name_servers == null
+    error_message = "Deployments without an explicit public domain should not create a hosted zone."
+  }
+
+  assert {
     condition     = aws_ecs_service.frontend.desired_count == 0 && aws_ecs_service.backend.desired_count == 0 && length(aws_appautoscaling_target.backend) == 0
     error_message = "No app replicas or autoscaling may start before the database bootstrap."
   }
@@ -36,6 +41,27 @@ run "foundation_before_bootstrap" {
       aws_cloudfront_distribution.app.default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
     )
     error_message = "Defer the TLS policy to the managed CloudFront certificate and redirect HTTP viewers to HTTPS."
+  }
+}
+
+run "public_dns_delegation" {
+  command = plan
+
+  variables {
+    public_dns_domain = "pay-links.com"
+  }
+
+  override_resource {
+    target          = aws_route53_zone.public[0]
+    override_during = plan
+    values = {
+      name_servers = ["ns-1.example.net", "ns-2.example.net", "ns-3.example.net", "ns-4.example.net"]
+    }
+  }
+
+  assert {
+    condition     = aws_route53_zone.public[0].name == "pay-links.com" && length(output.public_dns_name_servers) == 4
+    error_message = "The hosted zone should use pay-links.com and expose its four assigned nameservers."
   }
 }
 
