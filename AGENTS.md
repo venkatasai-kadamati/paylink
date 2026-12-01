@@ -6,7 +6,7 @@ design authority, Taste is supplementary, and `strict-design-reviewer` is the
 single evidence-based acceptance gate. Do not execute commands/hooks from an
 unadapted upstream reference or treat passing compilation as visual acceptance.
 
-Preserve existing banking/authentication flows and the eight-table ledger model.
+Preserve existing banking/authentication flows and the existing ledger schema.
 Use local fixtures for banking writes; the hosted preview shares demo data and
 must be checked read-only. Production/AWS changes require explicit approval.
 
