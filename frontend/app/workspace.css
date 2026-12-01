@@ -232,7 +232,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 30px;
+  margin-bottom: var(--space-8);
 }
 .page-subtitle {
   margin-top: 9px;
@@ -278,7 +278,6 @@
 }
 .total-balance-card :focus-visible {
   outline-color: #b8d7ff;
-  box-shadow: 0 0 0 2px var(--navy);
 }
 .currency-label {
   margin-left: auto;
@@ -435,12 +434,12 @@
   color: var(--accent);
 }
 .accounts-section {
-  margin-bottom: 30px;
+  margin-bottom: var(--space-8);
 }
 .account-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
-  gap: 18px;
+  gap: var(--space-6);
 }
 .account-row {
   display: grid;
@@ -448,7 +447,7 @@
   grid-template-rows: auto auto 1fr;
   gap: 16px 12px;
   min-width: 0;
-  padding: 22px;
+  padding: var(--space-6);
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -615,6 +614,13 @@
   background: var(--surface);
   color: var(--accent-deep);
   box-shadow: 0 1px 4px #20385f18;
+}
+/* Keep grouped-control focus inside its own hit target, not over a neighbour. */
+.filters button:focus-visible,
+.chart-range button:focus-visible,
+.search-box > .icon-button:focus-visible,
+.password-field button:focus-visible {
+  outline-offset: -3px;
 }
 .page-heading h1:focus {
   outline: none;
@@ -846,7 +852,6 @@ tbody tr:last-child td {
 }
 .balance-panel :focus-visible {
   outline-color: #b8d7ff;
-  box-shadow: 0 0 0 2px var(--navy);
 }
 .balance-value {
   margin: 14px 0 9px;
@@ -1324,26 +1329,54 @@ tbody tr:last-child td {
   font-weight: 500;
 }
 .payment-action {
-  margin-block: 12px;
+  margin-block: var(--space-4);
 }
-.payment-action summary {
+.activity-panel.payment-requests-panel,
+.activity-panel.payment-action {
+  padding-bottom: var(--space-6);
+}
+.payment-action > summary {
   cursor: pointer;
   font-weight: 600;
+  min-height: 44px;
+  padding-block: 10px;
 }
-.payment-action form, form.payment-action {
+.payment-action[open] > summary {
+  margin-bottom: var(--space-4);
+}
+.payment-action form,
+form.payment-action,
+.payment-request-list form {
   display: grid;
-  gap: 10px;
+  gap: var(--space-4);
+}
+.payment-action form label,
+form.payment-action label,
+.payment-request-list form label {
+  margin-top: 0;
+}
+.payment-request-list form {
+  margin-top: var(--space-4);
+}
+.monthly-budgets {
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
 }
 .payment-request-list {
   list-style: none;
   padding: 0;
+  margin: var(--space-6) 0 0;
 }
 .payment-request-list > li {
   border-top: 1px solid var(--line);
-  padding: 14px 0;
+  padding: var(--space-4) 0;
+}
+.payment-request-list > li:last-child {
+  padding-bottom: 0;
 }
 .payment-request-list p {
-  margin: 4px 0 10px;
+  margin: var(--space-1) 0 var(--space-3);
   overflow-wrap: anywhere;
 }
 
@@ -1898,6 +1931,10 @@ tbody tr:last-child td {
   }
   .activity-panel {
     padding: 20px 20px 0;
+  }
+  .activity-panel.payment-requests-panel,
+  .activity-panel.payment-action {
+    padding-bottom: 20px;
   }
   .table-scroll {
     margin-inline: -20px;

@@ -122,10 +122,16 @@ elevation; no colored halos, glass, hard offset shadows or decorative gradients.
 ## Interaction and state contracts
 
 Every interactive component needs hover, keyboard focus, active/pressed and
-disabled/pending behavior. Focus uses a 3px outline with sufficient contrast and
-space; never remove it without an equivalent. Disabled controls are truly
-disabled, not just dim. Pending actions state what is happening and block double
-submission, while completion and recovery stay discoverable.
+disabled/pending behavior. Focus uses one contrasting 2px outline with a 2px gap,
+without a second blue field border or a shadow halo. Grouped controls use an inset
+outline so focus does not cover neighbouring text; never remove the indicator.
+Fields use a pale filled surface and quiet top/side edges, with one contrasting
+bottom edge to identify the control without a heavy four-sided frame. The Amount
+composite follows the same treatment. Keyboard focus remains a separate outline.
+The skip link is clipped until focused, then occupies its own 56px sticky row;
+navigation moves below that row rather than allowing the link to cover content.
+Disabled controls are truly disabled, not just dim. Pending actions state what is
+happening and block double submission, while completion and recovery stay discoverable.
 
 Errors explain the problem and a recovery action, preserve safe input and move
 focus to the appropriate error/field/heading. Empty states distinguish zero data,
