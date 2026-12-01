@@ -205,6 +205,26 @@ def test_registered_workflow_authorization_insights_csv():
             assert c.get(f'/api/transfers/{original}/detail').json()['category_code']=='food'
             assert d.get(f'/api/transfers/{original}/detail').json()['category_code'] is None
             assert {x['code']:x['total_cents'] for x in c.get('/api/spending-categories').json()}['food']==1234
+            overview=c.get('/api/spending-budgets').json()
+            assert next(x for x in overview['categories'] if x['code']=='food')['spent_cents']==1234
+            budget={'category_code':'food','month_start':overview['month_start'],'limit_cents':2000}
+            assert c.post('/api/spending-budgets',json={**budget,'limit_cents':0}).status_code==422
+            assert c.post('/api/spending-budgets',json={**budget,'month_start':'2025-01-01'}).status_code==409
+            assert c.post('/api/spending-budgets',json=budget).json()=={'limit_cents':2000}
+            assert c.post('/api/spending-budgets',json={**budget,'limit_cents':1000}).json()=={'limit_cents':1000}
+            own=next(x for x in c.get('/api/spending-budgets').json()['categories'] if x['code']=='food')
+            assert (own['spent_cents'],own['limit_cents'])==(1234,1000)
+            other_budget=next(x for x in d.get('/api/spending-budgets').json()['categories'] if x['code']=='food')
+            assert (other_budget['spent_cents'],other_budget['limit_cents'])==(0,None)
+            with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+                stamp=conn.execute('SELECT created_at FROM paylink.transfers WHERE id=%s',(original,)).fetchone()[0]
+                conn.execute("""UPDATE paylink.transfers SET created_at=(%s::date::timestamp AT TIME ZONE 'America/Chicago') - interval '1 microsecond'
+                    WHERE id=%s""",(overview['month_start'],original))
+            assert next(x for x in c.get('/api/spending-budgets').json()['categories'] if x['code']=='food')['spent_cents']==0
+            with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+                conn.execute('UPDATE paylink.transfers SET created_at=%s WHERE id=%s',(stamp,original))
+            assert c.post('/api/spending-budgets',json={**budget,'limit_cents':None}).json()=={'limit_cents':None}
+            assert next(x for x in c.get('/api/spending-budgets').json()['categories'] if x['code']=='food')['limit_cents'] is None
 
             request={'id':str(uuid4()),'username':name,'destination_account_id':dest,'amount_cents':200,'memo':'Lunch'}
             assert d.post('/api/payment-requests',json={**request,'destination_account_id':starter_ids[0]}).status_code==409
@@ -219,18 +239,30 @@ def test_registered_workflow_authorization_insights_csv():
             assert payment.status_code==200,payment.text
             assert c.post(decision,json=pay).json()==payment.json()
             assert c.post(decision,json={'decision':'declined'}).status_code==409
+            assert d.post(decision,json={'decision':'cancelled'}).status_code==409
             post=c.get(f"/api/transfers/{payment.json()['paid_transfer_id']}/detail").json()
             assert [p['delta_cents'] for p in post['postings']]==[-200,200]
             declined=d.post('/api/payment-requests',json={**request,'id':str(uuid4())}).json()
             status=c.post(f"/api/payment-requests/{declined['id']}/decision",json={'decision':'declined'})
             assert (status.json()['status'],status.json()['paid_transfer_id'])==('declined',None)
+            cancelled=d.post('/api/payment-requests',json={**request,'id':str(uuid4())}).json()
+            cancel_path=f"/api/payment-requests/{cancelled['id']}/decision"
+            cancel={'decision':'cancelled'}
+            balances_before={x['id']:x['balance_cents'] for x in c.get('/api/accounts').json()}
+            assert c.post(cancel_path,json=cancel).status_code==409
+            status=d.post(cancel_path,json=cancel)
+            assert status.status_code==200,status.text
+            assert (status.json()['status'],status.json()['paid_transfer_id'])==('cancelled',None)
+            assert d.post(cancel_path,json=cancel).json()==status.json()
+            assert c.post(cancel_path,json=pay).status_code==409
+            assert {x['id']:x['balance_cents'] for x in c.get('/api/accounts').json()}==balances_before
     finally:
         with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
             conn.execute('DELETE FROM paylink.saved_recipients WHERE user_id=ANY(%s::uuid[])',(ids,))
+            conn.execute('DELETE FROM paylink.monthly_budgets WHERE user_id=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.transfer_categories WHERE user_id=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.payment_requests WHERE requester_id=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.account_invitations WHERE inviter_id=ANY(%s::uuid[])',(ids,))
-            conn.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[]))',(ids,))
             conn.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[]))',(ids,))
             conn.execute('DELETE FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.account_holders WHERE user_id=ANY(%s::uuid[])',(ids,))

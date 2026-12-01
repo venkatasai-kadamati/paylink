@@ -151,7 +151,6 @@ def case():
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         c.execute('DELETE FROM paylink.payment_requests WHERE requester_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)',(actor,other,actor,other))
-        c.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by IN(%s,%s))',(actor,other))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s))',(a,b,a,b))
         c.execute('DELETE FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s)',(a,b,a,b))
         c.execute('DELETE FROM paylink.account_holders WHERE user_id IN(%s,%s)',(actor,other))
@@ -303,14 +302,14 @@ def test_joint_ownership_limit_serializes_with_account_opening(case):
 
 def test_application_schema_and_restricted_privileges():
     with psycopg.connect(C['DATABASE_URL']) as c:
-        new_tables={'account_invitations','transfer_postings','transfer_reversals'}
+        restricted_tables={'account_invitations','transfer_postings'}
         assert {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='paylink'")}=={'users','banks','bank_accounts','account_holders','transfers','saved_recipients',
-            'payment_requests','spending_categories','transfer_categories'} | new_tables
+            'payment_requests','spending_categories','transfer_categories','monthly_budgets'} | restricted_tables
         assert all(r[0] for r in c.execute("SELECT rowsecurity FROM pg_tables WHERE schemaname='paylink'"))
         assert c.execute("""SELECT to_regclass('paylink.transfers_created_time_idx'),
                                    to_regclass('paylink.transfer_postings_account_idx')""").fetchone()==(None,None)
         assert not c.execute("SELECT has_function_privilege(current_user,'paylink.add_account_holder(uuid,uuid,text)','EXECUTE')").fetchone()[0]
-        for table in new_tables:
+        for table in restricted_tables:
             for privilege in ('SELECT','INSERT','UPDATE','DELETE'):
                 assert not c.execute('SELECT has_table_privilege(current_user,%s,%s)',('paylink.'+table,privilege)).fetchone()[0]
         for table in ('bank_accounts','account_holders','transfers'):
@@ -322,6 +321,48 @@ def test_application_schema_and_restricted_privileges():
 def test_idempotency_is_scoped_to_actor(case):
     u,v,_,a,b=case;key=uuid4()
     assert transfer(u,a,b,10,key)!=transfer(v,b,a,10,key)
+
+def test_paying_and_cancelling_a_request_cannot_both_win(case):
+    u,v,_,a,b=case
+    request=uuid4()
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        c.execute("""INSERT INTO paylink.payment_requests
+            (id,requester_id,payer_id,destination_account_id,amount_cents,memo)
+            VALUES (%s,%s,%s,%s,100,'Shared lunch')""",(request,u,v,a))
+
+    def resolve(args):
+        try:
+            with psycopg.connect(C['DATABASE_URL']) as c:
+                return c.execute('SELECT status FROM paylink.resolve_payment_request(%s,%s,%s,%s)',args).fetchone()[0]
+        except errors.RaiseException as exc:
+            assert exc.diag.message_primary=='Request is already closed'
+
+    with ThreadPoolExecutor(2) as workers:
+        outcomes=list(workers.map(resolve,[(u,request,None,'cancelled'),(v,request,b,'paid')]))
+    assert outcomes.count(None)==1
+    winner=next(x for x in outcomes if x)
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        status,receipt=c.execute('SELECT status,paid_transfer_id FROM paylink.payment_requests WHERE id=%s',(request,)).fetchone()
+        assert status==winner
+        assert bool(receipt)==(winner=='paid')
+        assert c.execute('SELECT count(*) FROM paylink.transfers WHERE idempotency_key=%s',(request,)).fetchone()[0]==int(winner=='paid')
+        assert balances(a,b)==({a:10100,b:9900} if receipt else {a:10000,b:10000})
+
+def test_both_historical_transfer_receipts_keep_the_return_link(case):
+    u,v,_,a,b=case
+    original=transfer(u,a,b,400)
+    returning=transfer(v,b,a,400)
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('UPDATE paylink.transfers SET reverses_transfer_id=%s,reversal_reason=%s WHERE id=%s',
+                  (original,'Duplicate payment',returning))
+    expected={'original_transfer_id':str(original),'reversing_transfer_id':str(returning),'reason':'Duplicate payment'}
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        for actor in (u,v):
+            for receipt in (original,returning):
+                postings,reversal=c.execute('SELECT postings,reversal FROM paylink.transfer_detail(%s,%s)',(actor,receipt)).fetchone()
+                assert reversal==expected
+                assert sorted(x['delta_cents'] for x in postings)==[-400,400]
+        assert not c.execute('SELECT FROM paylink.transfer_detail(%s,%s)',(uuid4(),original)).fetchone()
     assert balances(a,b)=={a:10000,b:10000}
 
 def test_owner_allocation_lock_allows_unrelated_transfer_fk_check(case):

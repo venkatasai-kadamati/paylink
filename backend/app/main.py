@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -124,11 +124,18 @@ class PaymentRequestCreate(HolderCreate):
     memo: str = Field(default='', max_length=140)
 
 class PaymentRequestDecision(BaseModel):
-    decision: Literal['paid', 'declined']
+    decision: Literal['paid', 'declined', 'cancelled']
     source_account_id: UUID | None = None
 
+CategoryCode = Literal['food', 'household', 'transport', 'other']
+
 class TransferCategory(BaseModel):
-    category_code: Literal['food', 'household', 'transport', 'other'] | None
+    category_code: CategoryCode | None
+
+class BudgetChange(BaseModel):
+    category_code: CategoryCode
+    month_start: date
+    limit_cents: Annotated[int, Field(strict=True, ge=1, le=100000000)] | None
 
 class TransferCreate(BaseModel):
     source_account_id: UUID
@@ -402,6 +409,49 @@ def spending_categories(user: User):
             LEFT JOIN paylink.transfer_categories chosen ON chosen.category_code=category.code AND chosen.user_id=%s
             LEFT JOIN paylink.transfers t ON t.id=chosen.transfer_id
             GROUP BY category.code,category.label ORDER BY category.label''', (user['id'],)).fetchall()
+
+def budget_month():
+    return datetime.now(ZoneInfo('America/Chicago')).date().replace(day=1)
+
+@app.get('/api/spending-budgets')
+def spending_budgets(user: User):
+    month = budget_month()
+    with pool.connection() as c:
+        categories = c.execute('''WITH bounds AS (SELECT %s::date AS month_start),
+            spending AS (
+                SELECT tag.category_code, sum(t.amount_cents)::bigint AS spent_cents
+                FROM paylink.transfer_categories tag
+                JOIN paylink.transfers t ON t.id=tag.transfer_id
+                CROSS JOIN bounds
+                WHERE tag.user_id=%s
+                  AND t.created_at >= bounds.month_start::timestamp AT TIME ZONE 'America/Chicago'
+                  AND t.created_at < (bounds.month_start + interval '1 month') AT TIME ZONE 'America/Chicago'
+                GROUP BY tag.category_code
+            )
+            SELECT category.code, category.label, coalesce(spending.spent_cents, 0) AS spent_cents,
+                   budget.limit_cents
+            FROM paylink.spending_categories category
+            CROSS JOIN bounds
+            LEFT JOIN spending ON spending.category_code=category.code
+            LEFT JOIN paylink.monthly_budgets budget
+                ON budget.user_id=%s AND budget.month_start=bounds.month_start AND budget.category_code=category.code
+            ORDER BY category.label''', (month, user['id'], user['id'])).fetchall()
+    return {'month_start': month, 'categories': categories}
+
+@app.post('/api/spending-budgets')
+def change_spending_budget(body: BudgetChange, user: User):
+    if body.month_start != budget_month():
+        raise HTTPException(409, 'The budget month has changed. Refresh to edit this month.')
+    key = (user['id'], body.month_start, body.category_code)
+    with pool.connection() as c:
+        if body.limit_cents is None:
+            c.execute('''DELETE FROM paylink.monthly_budgets
+                WHERE (user_id, month_start, category_code)=(%s,%s,%s)''', key)
+        else:
+            c.execute('''INSERT INTO paylink.monthly_budgets (user_id,month_start,category_code,limit_cents)
+                VALUES (%s,%s,%s,%s) ON CONFLICT (user_id,month_start,category_code)
+                DO UPDATE SET limit_cents=excluded.limit_cents''', (*key, body.limit_cents))
+    return {'limit_cents': body.limit_cents}
 
 @app.post('/api/transfers/{transfer_id}/category')
 def categorize_transfer(transfer_id: UUID, body: TransferCategory, user: User):

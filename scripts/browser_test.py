@@ -391,7 +391,6 @@ finally:
         c.execute('DELETE FROM paylink.users WHERE username=%s',(username,))
     for id in transfer_ids:
         c.execute('DELETE FROM paylink.transfer_categories WHERE transfer_id=%s',(id,))
-        c.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id=%s OR reversing_transfer_id=%s',(id,id))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id=%s',(id,))
         r=c.execute('DELETE FROM paylink.transfers WHERE id=%s RETURNING source_account_id,destination_account_id,amount_cents',(id,)).fetchone()
         if r:
