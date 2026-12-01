@@ -39,6 +39,7 @@ import {
   CategoryTotals,
   InvitationCenter,
   PaymentRequests,
+  MonthlyBudgets,
   TransferReceipt,
   type Invitation,
 } from "./product";
@@ -1045,6 +1046,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                   </button>
                 )}
               {tab === "Activity" && <CategoryTotals hidden={hidden} version={categoryVersion} />}
+              {tab === "Activity" && <MonthlyBudgets hidden={hidden} version={categoryVersion} />}
               {(tab === "Overview" || tab === "Activity") && (
                 <section className="activity-panel">
                   <div className="section-heading">

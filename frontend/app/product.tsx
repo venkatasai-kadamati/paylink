@@ -498,7 +498,7 @@ type PaymentRequest = {
   destination_label: string;
   amount_cents: number;
   memo: string;
-  status: "pending" | "paid" | "declined";
+  status: "pending" | "paid" | "declined" | "cancelled";
 };
 
 export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
@@ -547,14 +547,17 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
     finally { setBusy(false); }
   }
 
-  async function decide(id: string, decision: "paid" | "declined", source?: FormDataEntryValue | null) {
+  async function decide(id: string, decision: "paid" | "declined" | "cancelled", source?: FormDataEntryValue | null) {
     setBusy(true);
     setError("");
     try {
       await api("/payment-requests/" + id + "/decision", { decision, source_account_id: source ?? null });
       await load();
       if (decision === "paid") await onRefresh();
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) {
+      await load();
+      setError((e as Error).message);
+    }
     finally { setBusy(false); }
   }
 
@@ -601,6 +604,10 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
                 <button type="button" className="button secondary small" disabled={busy} onClick={() => decide(item.id,"declined")}>Decline request</button>
               </div>
             </form>}
+            {!incoming && item.status === "pending" &&
+              <button className="button secondary small" disabled={busy} onClick={() => decide(item.id, "cancelled")}>
+                Cancel request
+              </button>}
           </li>;
         })}
       </ul>}
@@ -623,5 +630,98 @@ export function CategoryTotals({ hidden, version }: { hidden: boolean; version: 
       <dl className="receipt-list">
         {items.map(item => <div key={item.code}><dt>{item.label}</dt><dd>{hidden ? "••••••" : money(item.total_cents)}</dd></div>)}
       </dl>}
+  </details>;
+}
+
+type BudgetCategory = { code: string; label: string; spent_cents: number; limit_cents: number | null };
+type Budgets = { month_start: string; categories: BudgetCategory[] };
+
+export function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<Budgets>();
+  const [selected, setSelected] = useState("food");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const category = data?.categories.find(item => item.code === selected);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    api<Budgets>("/spending-budgets").then(rows => {
+      if (active) { setData(rows); setError(""); }
+    }).catch(() => {
+      if (active) setError("Budgets are unavailable. Close and reopen this section to retry.");
+    });
+    return () => { active = false; };
+  }, [open, version]);
+
+  async function changeBudget(limit: number | null) {
+    if (!data) return;
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      await api("/spending-budgets", { category_code: selected, month_start: data.month_start, limit_cents: limit });
+      setStatus(limit === null ? "Budget removed." : "Budget saved.");
+      setAmount("");
+      setData(await api<Budgets>("/spending-budgets"));
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return <details className="activity-panel payment-action" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Monthly budgets</summary>
+    {error && <p className="error" role="alert">{error}</p>}
+    {!data && open && !error && <p role="status">Loading budgets…</p>}
+    {data && <>
+      <p className="muted">
+        {new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+          .format(new Date(data.month_start + "T00:00:00Z"))}
+        {" · Central time. Budgets track categorized spending; they don’t block payments."}
+      </p>
+      <dl className="receipt-list">
+        {data.categories.map(item => {
+          const remaining = item.limit_cents === null ? null : item.limit_cents - item.spent_cents;
+          return <div key={item.code}><dt>{item.label}</dt>
+            <dd>{hidden ? "••••••" :
+              <>{money(item.spent_cents)} spent{remaining === null ? " · No limit set" :
+                <> of {money(item.limit_cents!)} · {remaining === 0 ? "Limit reached" :
+                  remaining < 0 ? money(-remaining) + " over" : money(remaining) + " left"}</>}</>}
+            </dd>
+          </div>;
+        })}
+      </dl>
+      {hidden ? <p className="muted">Show amounts to edit budgets.</p> :
+        <form onSubmit={e => {
+          e.preventDefault();
+          const cents = Math.round(Number(amount) * 100);
+          if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents < 1 || cents > 100000000) {
+            setError("Enter a budget from $0.01 to $1,000,000.");
+            return;
+          }
+          void changeBudget(cents);
+        }}>
+          <label>Budget category
+            <select value={selected} disabled={busy} onChange={e => {
+              setSelected(e.target.value); setAmount(""); setError(""); setStatus("");
+            }}>
+              {data.categories.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
+            </select>
+          </label>
+          <label>Budget limit (USD)
+            <input value={amount} onChange={e => setAmount(e.target.value)}
+              inputMode="decimal" placeholder="50.00" maxLength={10} required disabled={busy} />
+          </label>
+          <div className="section-actions">
+            <button className="button primary small" disabled={busy}>Save budget</button>
+            {category?.limit_cents != null &&
+              <button type="button" className="button secondary small" disabled={busy} onClick={() => changeBudget(null)}>
+                Remove budget
+              </button>}
+          </div>
+        </form>}
+      {status && <p role="status">{status}</p>}
+    </>}
   </details>;
 }
