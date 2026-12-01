@@ -108,7 +108,7 @@ svg {
   flex-shrink: 0;
 }
 small {
-  font-size: 14px;
+  font-size: 15px;
 }
 .muted,
 .optional {
@@ -116,7 +116,7 @@ small {
 }
 .mono {
   font-family: ui-monospace, monospace;
-  font-size: 13px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .sr-only {
@@ -175,7 +175,7 @@ small {
   padding: 11px 19px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.4;
 }
 .button.primary {
@@ -197,7 +197,7 @@ small {
 .button.small {
   min-height: 44px;
   padding: 9px 14px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .button.full {
   width: 100%;
@@ -206,7 +206,7 @@ small {
   min-height: 44px;
   padding: 8px 2px;
   color: var(--accent);
-  font-size: 15px;
+  font-size: 16px;
   text-align: left;
 }
 .text-button:hover {
@@ -243,7 +243,7 @@ small {
   align-items: center;
   padding: 3px 9px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   background: var(--tint);
   color: var(--accent-deep);
@@ -269,7 +269,7 @@ small {
 label {
   display: block;
   margin: 20px 0 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
 }
 label > input,
@@ -302,14 +302,14 @@ select:hover {
 }
 .optional {
   margin-left: 4px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 400;
 }
 .field-hint,
 .form-footnote,
 .shared-account-note {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -333,7 +333,7 @@ select:hover {
   border-radius: 50%;
   background: var(--tint);
   color: var(--accent);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 .section-heading {
@@ -346,7 +346,7 @@ select:hover {
 .section-heading p {
   margin-top: 5px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 16px;
 }
 .section-actions {
   display: flex;
@@ -464,7 +464,7 @@ select:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--muted);
 }
 .transfer-steps li > span {
@@ -474,7 +474,7 @@ select:hover {
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 14px;
 }
 .transfer-steps [aria-current="step"] {
   color: var(--accent-deep);
@@ -495,13 +495,13 @@ select:hover {
 }
 .field-error {
   color: var(--error);
-  font-size: 14px;
+  font-size: 15px;
   margin: 8px 0 0;
 }
 .transfer-confirm-note {
   color: var(--muted);
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
   margin: 16px 0 0;
 }
 .transfer-modal .review-amount {
@@ -528,7 +528,7 @@ fieldset.pending-fields {
     flex-direction: column;
     text-align: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .transfer-steps li > span {
     flex-basis: auto;
@@ -588,7 +588,7 @@ fieldset.pending-fields {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   text-transform: capitalize;
 }
 .recipient-meta {
@@ -600,7 +600,7 @@ fieldset.pending-fields {
   margin-top: 12px;
 }
 .transfer-account-detail strong {
-  font-size: 15px;
+  font-size: 16px;
 }
 .transfer-account-icon {
   color: var(--accent);
@@ -648,7 +648,7 @@ fieldset.pending-fields {
 }
 .amount-input small {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--muted);
 }
 .session-notice {
@@ -659,7 +659,7 @@ fieldset.pending-fields {
   color: var(--ink);
   padding: 8px 16px;
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
 }
 .review-amount,
 .receipt-amount {
@@ -682,7 +682,7 @@ fieldset.pending-fields {
   gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--line);
-  font-size: 15px;
+  font-size: 16px;
 }
 .receipt-list dt {
   flex-shrink: 0;
@@ -702,7 +702,7 @@ fieldset.pending-fields {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--tint);
-  font-size: 14px;
+  font-size: 15px;
   color: var(--accent-deep);
 }
 .info-note > span {
@@ -728,7 +728,7 @@ fieldset.pending-fields {
   padding: 16px;
   background: var(--paper);
   border-radius: var(--radius-control);
-  font-size: 14px;
+  font-size: 15px;
 }
 .receipt-mini span {
   display: block;
@@ -746,7 +746,7 @@ fieldset.pending-fields {
   color: #fff;
   border-radius: 10px;
   box-shadow: 0 8px 32px #1b2e2226;
-  font-size: 15px;
+  font-size: 16px;
 }
 .toast button {
   display: grid;
@@ -789,7 +789,7 @@ fieldset.pending-fields {
 .paybot-log > p {
   margin-top: 7px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-log {
   min-height: 0;
@@ -814,7 +814,7 @@ fieldset.pending-fields {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-prompts button:hover {
   background: var(--tint);
@@ -826,7 +826,7 @@ fieldset.pending-fields {
 }
 .paybot-message > strong {
   color: var(--accent-deep);
-  font-size: 14px;
+  font-size: 15px;
 }
 .paybot-message p {
   margin-top: 7px;
@@ -835,7 +835,7 @@ fieldset.pending-fields {
 }
 .paybot-rows {
   margin: 10px 0 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-rows > div {
   display: grid;
@@ -904,7 +904,7 @@ fieldset.pending-fields {
     text-align: left;
   }
   .receipt-list > div {
-    font-size: 14px;
+    font-size: 15px;
   }
   .receipt-list dd {
     max-width: 65%;
@@ -937,5 +937,55 @@ fieldset.pending-fields {
 
 ::selection { background: var(--action); color: var(--ink); }
 input, select, textarea { caret-color: var(--accent); }
-.button.primary:active:not(:disabled) { background: #97cb55; }
-.button.secondary:active:not(:disabled) { background: #e1ecd5; }
+.button.primary:active:not(:disabled) { background: #1a3014; }
+.button.secondary:active:not(:disabled) { background: #e3eed8; }
+
+/* Readability layer: solid high-contrast actions, white fields with full borders,
+   and field focus that keeps entered text dark and legible. */
+:root {
+  --field-border: #6f7d68;
+  --field-surface: #ffffff;
+  --primary-fill: #24401d;
+  --primary-hover: #1a3014;
+  --field-focus-fill: #e9f4dc;
+}
+.button { font-size: 16px; letter-spacing: 0; }
+.button.small { font-size: 15px; }
+.button.primary { background: var(--primary-fill); color: #ffffff; }
+.button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+.button.secondary { border-color: #b4c0ac; background: #ffffff; color: var(--ink); }
+label { font-weight: 600; color: var(--ink); }
+input, select, textarea {
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+}
+input:hover, select:hover, textarea:hover { border-color: #4f5c49; }
+input::placeholder, textarea::placeholder { color: #5f6b59; }
+html:root :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible {
+  background: var(--field-focus-fill);
+  color: var(--ink);
+  caret-color: var(--ink);
+  border-color: var(--primary-fill);
+  box-shadow: inset 0 0 0 1px var(--primary-fill);
+}
+html:root .amount-input:has(input:focus-visible) {
+  background: var(--field-focus-fill);
+  color: var(--ink);
+  border-color: var(--primary-fill);
+  box-shadow: inset 0 0 0 1px var(--primary-fill);
+}
+html:root .amount-input:has(input:focus-visible) :is(span, input, small, b) {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+html:root .button.primary:focus-visible,
+html:root .button.primary:focus-visible * {
+  background: var(--action);
+  color: var(--ink);
+}
+html:root .button.primary:focus-visible * { background: transparent; }
+.amount-input { border: 1px solid var(--field-border); border-radius: 10px; background: #ffffff; }
+.amount-input > span { color: #4f5c49; }
