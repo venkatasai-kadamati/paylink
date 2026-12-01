@@ -226,6 +226,16 @@ def main():
                 capture(page, "signup", width)
                 ctx.close()
                 ctx, page = context(width)
+                skip = page.get_by_role("link", name="Skip to main content", exact=True)
+                skip.focus()
+                expect(skip).to_be_focused()
+                skip_box, header_box = skip.bounding_box(), page.locator(".topbar").bounding_box()
+                check(skip_box is not None and header_box is not None and
+                      header_box["y"] >= skip_box["y"] + skip_box["height"],
+                      f"Workspace-{width}: focused skip link covers the header")
+                skip.press("Enter")
+                expect(page.locator("#main-content")).to_be_focused()
+                page.evaluate("window.scrollTo(0,0)")
                 for tab in TABS:
                     nav(page, tab)
                     page.evaluate("async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}")
