@@ -1,12 +1,14 @@
 # PayLink
 
-A simulated peer-to-peer banking application for **CS 5600 Advanced Database Systems, Fall 2026**. Next.js + TypeScript frontend, FastAPI backend, and a five-relation PostgreSQL schema designed for Supabase. No real banks or funds.
+A simulated peer-to-peer banking application for **CS 5600 Advanced Database Systems, Fall 2026**. Next.js + TypeScript frontend, FastAPI backend, and an eight-table PostgreSQL schema hosted on Supabase. No real banks or funds.
 
-**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. Mac validation passed 26 database/API tests, 13 local browser groups, and nine hosted browser groups. Both databases reconcile with zero discrepancies. See [current evidence](docs/validation.md) and [deployment details](docs/deployment.md). Render's free service may need to wake before recording.
+**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. The [live Explore notebook](https://supabase.com/dashboard/project/wktoypofpksgbjwtadrn/explorer/notebook/3d9bfde3-5305-4b9e-be81-2af4069a6d2d) covers core SQL, keys, account history, invitations, postings, indexes, and reconciliation. Render's free service may need to wake before recording.
 
 Start on macOS with [the local setup guide](docs/local-macos.md). For a new ChatGPT Desktop session, use [the handoff notes](docs/HANDOFF.md).
 
-## Deliverables
+## Midterm materials
+
+These materials document the earlier five-table model. Use [the current migrations](database/migrations) and the Explore notebook’s **Keys, constraints and foreign keys** cell for the final ER diagram.
 
 - [Midterm report](docs/midterm-report.md) · [PDF](docs/midterm-report.pdf) · [Word](docs/midterm-report.docx)
 - [Submission guide: responsibilities, four milestones, future milestones, and video script](docs/submission_guide.md)
@@ -19,10 +21,9 @@ Start on macOS with [the local setup guide](docs/local-macos.md). For a new Chat
 
 ## Local development
 
-Requires Python 3.12, Node 24, npm 11, PostgreSQL 16 (native Homebrew on macOS or Docker on Linux), and Chromium for browser checks. The checkout is already isolated; use it directly rather than creating a worktree.
-
+Requires Python 3.12, Node 24, npm 11, PostgreSQL 16 (native Homebrew on macOS or Docker on Linux), and Chromium for browser checks.
 ```bash
-cd adb_paylink
+cd paylink
 ./scripts/install.sh
 ./scripts/start.sh
 .venv/bin/python -m pytest backend/tests -q
@@ -37,7 +38,7 @@ cd adb_paylink
 
 Browser → Next.js same-origin `/api/*` proxy → FastAPI → dedicated `paylink_api` PostgreSQL login → private `paylink` schema. The database transaction function owns all transfer balance updates. The browser never holds a database connection or privileged key. Authentication uses Argon2id and signed, HttpOnly, SameSite cookies; HTTPS cookies are enabled for deployment. Supabase is the PostgreSQL host, not the authentication implementation; this deliberately follows the project proposal.
 
-Five base tables: `users`, `banks`, `bank_accounts`, `account_holders`, `transfers`. Migration metadata is infrastructure, outside the application schema. Amounts use integer USD cents; the UI sends integers, and the backend rejects fractional cents. Transfers up to $1,000,000 and bounded balances prevent unsafe JSON integer conversion. Joint-account totals are deduplicated by account; do not sum account balances after joining owners.
+The eight base tables are `users`, `banks`, `bank_accounts`, `account_holders`, `account_invitations`, `transfers`, `transfer_postings`, and `transfer_reversals`. The `account_reconciliation` view compares stored balances to opening balances plus postings. Amounts use integer USD cents; the UI sends integers, and the backend rejects fractional cents. Transfers up to $1,000,000 and bounded balances prevent unsafe JSON integer conversion. Joint-account totals are deduplicated by account; do not sum account balances after joining owners.
 
 ## Verification
 
@@ -47,4 +48,4 @@ The Mac integration suite runs against a real database and covers atomicity, ins
 
 See the report for known limitations and the AI-assistance disclosure draft. Team contribution assignments are proposed ownership, not a claim about work independently performed by either teammate.
 
-For hosted acceptance from this configured Mac, run `.venv/bin/python scripts/hosted_browser_test.py` and `.venv/bin/python scripts/hosted_evidence.py`. These use private synthetic profiles and a read-only database verifier; they do not run local admin fixtures or plan benchmarks on Supabase. The Accounts screen supports immediate equal joint-owner grants; invitation acceptance and revocation remain future work.
+On Accounts, one user sends a joint-owner invitation and the other accepts it from their Accounts page. The resulting holder can spend from the same balance. Activity receipts show both postings. A recipient can return the full payment, which creates a compensating transfer linked to the original receipt.
