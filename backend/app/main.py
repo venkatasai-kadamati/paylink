@@ -94,6 +94,12 @@ def clean_text(value):
         raise ValueError('Remove line breaks and hidden characters')
     return re.sub(r'\s+', ' ', value).strip()
 
+def reject_hidden(value):
+    # Memos are compared on idempotent retries, so they are checked but never rewritten here.
+    if isinstance(value, str) and any(unicodedata.category(ch) in ('Cc', 'Cs') for ch in value):
+        raise ValueError('Remove line breaks and hidden characters')
+    return value
+
 def lower_trim(value):
     return value.strip().lower() if isinstance(value, str) else value
 
@@ -137,7 +143,7 @@ class Register(BaseModel):
     @field_validator('password')
     @classmethod
     def check_password(cls, v):
-        if not any(ch.isalpha() for ch in v) or not any(ch.isdigit() for ch in v):
+        if not any(ch.isalpha() for ch in v) or not any(ch.isdecimal() for ch in v):
             raise ValueError('Use at least one letter and one number in your password')
         return v
 
@@ -169,7 +175,7 @@ class PaymentRequestCreate(HolderCreate):
     memo: str = Field(default='', max_length=140)
     @field_validator('memo', mode='before')
     @classmethod
-    def clean_memo(cls, v): return clean_text(v)
+    def check_memo(cls, v): return reject_hidden(v)
 
 class PaymentRequestDecision(BaseModel):
     decision: Literal['paid', 'declined', 'cancelled']
@@ -192,7 +198,7 @@ class TransferCreate(BaseModel):
     memo: str = Field(default='', max_length=140)
     @field_validator('memo', mode='before')
     @classmethod
-    def clean_memo(cls, v): return clean_text(v)
+    def check_memo(cls, v): return reject_hidden(v)
     idempotency_key: UUID
 
 FIELD_MESSAGES = {

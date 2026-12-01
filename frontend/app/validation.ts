@@ -38,14 +38,15 @@ export function validateRegistration(d: {
   password: string;
 }): FieldErrors {
   const errors: FieldErrors = {};
+  const length = (value: string) => [...value].length;
   if (hasHiddenCharacters(d.full_name)) errors.full_name = MESSAGES.hidden;
-  else if (d.full_name.length < 2 || d.full_name.length > 80) errors.full_name = MESSAGES.fullName;
+  else if (length(d.full_name) < 2 || length(d.full_name) > 80) errors.full_name = MESSAGES.fullName;
   else if (!NAME_RE.test(d.full_name)) errors.full_name = MESSAGES.nameChars;
   if (!USERNAME_RE.test(d.username)) errors.username = MESSAGES.username;
   if (!EMAIL_RE.test(d.email)) errors.email = MESSAGES.email;
   if (
-    d.password.length < 10 ||
-    d.password.length > 128 ||
+    length(d.password) < 10 ||
+    length(d.password) > 128 ||
     !/\p{L}/u.test(d.password) ||
     !/\p{Nd}/u.test(d.password)
   )

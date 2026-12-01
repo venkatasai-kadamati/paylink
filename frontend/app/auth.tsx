@@ -36,7 +36,10 @@ export function Auth({
       });
       if (!r.ok) {
         const b = await r.json();
-        if (b.errors && typeof b.errors === "object") setFieldErrors(b.errors);
+        if (b.errors && typeof b.errors === "object") {
+          setFieldErrors(b.errors);
+          if (Object.keys(b.errors).length > 1) throw new Error("Please fix the highlighted fields.");
+        }
         throw new Error(
           typeof b.detail === "string"
             ? b.detail
@@ -80,6 +83,7 @@ export function Auth({
     request("register", data);
   }
   function focusFirst(form: HTMLFormElement, errors: FieldErrors) {
+    setError(Object.values(errors).length > 1 ? "Please fix the highlighted fields." : Object.values(errors)[0]);
     const first = ["full_name", "username", "email", "password"].find((f) => errors[f]);
     form.querySelector<HTMLInputElement>('[name="' + first + '"]')?.focus();
   }
