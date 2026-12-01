@@ -1692,8 +1692,7 @@ function TransferModal({
                 .filter((a) => a.active)
                 .map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.label} · {ownership(a.holder_count)} · ••{a.last4} ·{" "}
-                    {money(a.balance_cents)}
+                    {a.label} · ••{a.last4}
                   </option>
                 ))}
             </select>
@@ -1737,7 +1736,7 @@ function TransferModal({
                   .filter((a) => a.active && a.id !== source)
                   .map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.label} · {ownership(a.holder_count)} · ••{a.last4}
+                      {a.label} · ••{a.last4}
                     </option>
                   ))}
               </select>

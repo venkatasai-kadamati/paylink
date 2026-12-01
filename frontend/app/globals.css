@@ -989,3 +989,4 @@ html:root .button.primary:focus-visible * {
 html:root .button.primary:focus-visible * { background: transparent; }
 .amount-input { border: 1px solid var(--field-border); border-radius: 10px; background: #ffffff; }
 .amount-input > span { color: #4f5c49; }
+select { text-overflow: ellipsis; white-space: nowrap; padding-right: 40px; }
