@@ -2,13 +2,13 @@
 
 A simulated peer-to-peer banking application for **CS 5600 Advanced Database Systems, Fall 2026**. Next.js + TypeScript frontend, FastAPI backend, and an eight-table PostgreSQL schema hosted on Supabase. No real banks or funds.
 
-**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. The [live Explore notebook](https://supabase.com/dashboard/project/wktoypofpksgbjwtadrn/explorer/notebook/3d9bfde3-5305-4b9e-be81-2af4069a6d2d) covers core SQL, keys, account history, invitations, postings, indexes, and reconciliation. Render's free service may need to wake before recording.
+**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. The [live Explore notebook](https://supabase.com/dashboard/project/wktoypofpksgbjwtadrn/explorer/notebook/1a7ac5bb-c51f-40be-a0fc-a0f8bb3e3fc6) contains eight coursework queries, from filtering and joins to receipts and reconciliation. Render's free service may need to wake before recording.
 
 Start on macOS with [the local setup guide](docs/local-macos.md). For a new ChatGPT Desktop session, use [the handoff notes](docs/HANDOFF.md).
 
 ## Midterm materials
 
-These materials document the earlier five-table model. Use [the current migrations](database/migrations) and the Explore notebook’s **Keys, constraints and foreign keys** cell for the final ER diagram.
+Use [the current migrations](database/migrations) for the final ER diagram. The midterm report documents the earlier five-table model.
 
 - [Midterm report](docs/midterm-report.md) · [PDF](docs/midterm-report.pdf) · [Word](docs/midterm-report.docx)
 - [Submission guide: responsibilities, four milestones, future milestones, and video script](docs/submission_guide.md)

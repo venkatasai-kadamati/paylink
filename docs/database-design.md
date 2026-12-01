@@ -187,17 +187,15 @@ PKs and UNIQUE constraints create B-tree indexes. The additional indexes have sp
 |---|---|
 | `account_holders_account_idx` | Reverse membership lookup by account rather than by user. |
 | `transfers_source_time_idx`, `transfers_destination_time_idx` | Source/destination history by account, newest first, with descending UUID as a deterministic tie-breaker. |
-| `transfers_created_time_idx` | BRIN on transfer time for timestamp ranges; does not supply history ordering. |
 | `account_invitations_open_idx` | Partial unique index for the undecided slot and lookup during send/reissue. |
 | `account_invitations_inviter_idx`, `account_invitations_invitee_idx` | Look up the signed-in user's outbox and inbox. |
-| `transfer_postings_account_idx` | Account-first journal lookup and account-scoped reconciliation. |
 
-The reversal PK and alternate unique index support lookup in either direction. The posting PK supports per-transfer detail. All new indexes were built on new tables in the additive migrations; there was no new index on an already populated existing table.
+The reversal keys find either receipt. The posting primary key finds both entries for a receipt. The coursework dataset is small enough for a direct scan when summarizing dates or reconciling every account.
 
 `queries.sql` demonstrates joins, GROUP BY/HAVING, CTEs, UNION ALL, reconciliation, a windowed running balance, storage inspection, and EXPLAIN(ANALYZE,BUFFERS). The measured 20,000-row microbenchmark is in `artifacts/query-evidence.txt`. Its synthetic rows and index drop are rolled back. It isolates the outgoing-history query; it does not prove that the entire UI history query or hosted workload has the same plan or speed.
 
 ## Joint ownership and calendar semantics
 
-The Accounts workspace invites a registered user by exact username and grants joint access only after the invitee accepts. The existing immediate grant endpoint remains available to API callers. Both paths grant equal read/spending access without changing funds; ownership removal is not implemented. User-before-account locking serializes ownership and opening for the same target, and the weaker user lock remains compatible with the transfer initiator FK's `KEY SHARE`. Activity's transfer details display the posting entries and let an eligible recipient request a return without deleting the original transfer.
+The Accounts workspace invites a registered user by exact username and grants joint access only after the invitee accepts. An accepted invitation grants equal read and spending access without changing the balance. User-before-account locking serializes ownership and opening for the same target, and the weaker user lock remains compatible with the transfer initiator FK's `KEY SHARE`. Activity's transfer details display the posting entries and let an eligible recipient request a return without deleting the original transfer.
 
 Monthly and seven-day insights use the browser's time zone, matching the dates shown in Activity. API callers that omit the time zone use America/Chicago calendar boundaries. Timestamps remain timestamptz instants. Internal transfers are excluded from monthly money in/out and included on both sides of the weekly volume chart. History and CSV are limited to the latest 200 rows; account totals count each account once per signed-in user.
