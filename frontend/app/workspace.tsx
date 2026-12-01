@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { PayBot } from "./paybot";
 import { Auth } from "./auth";
+import { OverviewChart } from "./overview-chart";
 const InsightDashboard = dynamic(() => import("./insights"), {
   loading: () => (
     <div className="empty" role="status">
@@ -591,7 +592,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
         >
           <X size={21} />
         </button>
-        <div className="nav-label">WORKSPACE</div>
+        <div className="nav-label">Workspace</div>
         <nav aria-label="Main navigation">
           {[
             { name: "Overview", icon: LayoutDashboard },
@@ -781,6 +782,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                     <span className="balance-caption">
                       Across {accounts.length} personal & joint accounts
                     </span>
+                    <OverviewChart daily={insights?.weekly ?? []} hidden={hidden} />
                     <div className="balance-card-bottom">
                       <span>
                         <ShieldCheck size={15} />
@@ -817,24 +819,6 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                               )}
                         </strong>
                       </div>
-                      <div className="flow-bars" aria-hidden="true">
-                        {(insights?.weekly ?? []).map((d) => (
-                          <i
-                            key={d.day}
-                            style={{
-                              height:
-                                (hidden ? 0 : (Number(d.received) /
-                                    Math.max(
-                                      1,
-                                      ...(insights?.weekly ?? []).map((x) =>
-                                        Number(x.received),
-                                      ),
-                                    )) *
-                                    27) + "px",
-                            }}
-                          />
-                        ))}
-                      </div>
                     </div>
                     <div className="flow-stat">
                       <span className="flow-icon outgoing">
@@ -851,6 +835,16 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                       <span className="flow-period">This calendar month</span>
                     </div>
                     <p>Between-account transfers excluded.</p>
+                    <div className="quick-actions">
+                      <button onClick={() => setTransferMode("internal")}>
+                        <span className="action-icon"><ArrowLeftRight size={18} /></span>
+                        Move between accounts
+                      </button>
+                      <button onClick={() => setLink(true)}>
+                        <span className="action-icon"><Plus size={18} /></span>
+                        Link a bank account
+                      </button>
+                    </div>
                   </div>
                 </section>
               )}
@@ -885,22 +879,6 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                     <span className="metric-label">Joint accounts</span>
                     <strong>{hidden ? "••••••" : money(jointBalance)}</strong>
                   </div>
-                </section>
-              )}
-              {tab === "Overview" && (
-                <section className="quick-actions">
-                  <button onClick={() => setTransferMode("internal")}>
-                    <span className="action-icon">
-                      <ArrowLeftRight size={18} />
-                    </span>
-                    Move between accounts
-                  </button>
-                  <button onClick={() => setLink(true)}>
-                    <span className="action-icon">
-                      <Plus size={18} />
-                    </span>
-                    Link a bank account
-                  </button>
                 </section>
               )}
               {(tab === "Overview" ||

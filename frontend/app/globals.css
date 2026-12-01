@@ -1,23 +1,25 @@
 :root {
   color-scheme: light;
-  --paper: #f4f6fa;
+  --paper: #f5f7f2;
   --surface: #ffffff;
-  --ink: #17243c;
-  --muted: #59677d;
-  --line: #dce2ec;
-  --accent: #2459d3;
-  --accent-deep: #1844ab;
-  --tint: #edf3ff;
-  --navy: #142d61;
-  --positive: #187052;
+  --ink: #1d291f;
+  --muted: #626d60;
+  --line: #e5eae0;
+  --accent: #42652c;
+  --accent-deep: #2d4c23;
+  --tint: #eef5e7;
+  --action: #b5e877;
+  --action-hover: #a4d961;
+  --balance-surface: #e5f2d7;
+  --positive: #267055;
   --error: #aa2e36;
   --radius: 12px;
-  --focus: #155eef;
-  --focus-width: 2px;
-  --focus-offset: 2px;
-  --chart-in: #208064;
-  --field-border: #7e8a9d;
-  --field-surface: #f7f9fc;
+  --focus-fill: #2a432b;
+  --focus-ink: #ffffff;
+  --chart-in: #238467;
+  --chart-out: #729b36;
+  --field-border: #7f8d76;
+  --field-surface: #f7f9f4;
   --font-input: 16px;
   --control-height: 48px;
   --field-height: 50px;
@@ -75,9 +77,8 @@ select,
 summary {
   -webkit-tap-highlight-color: transparent;
 }
-:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+:focus {
+  outline: none;
 }
 h1,
 h2,
@@ -92,11 +93,11 @@ h3 {
   font-weight: 600;
 }
 h1 {
-  font-size: clamp(28px, 2.5vw, 36px);
+  font-size: clamp(26px, 2.2vw, 30px);
   letter-spacing: -0.035em;
 }
 h2 {
-  font-size: 21px;
+  font-size: 19px;
   letter-spacing: -0.025em;
 }
 h3 {
@@ -152,9 +153,8 @@ small {
   clip-path: none;
   white-space: normal;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--accent);
-  outline-offset: -4px;
+  background: var(--focus-fill);
+  color: var(--focus-ink);
   font-weight: 600;
 }
 .app-shell:has(> .skip-link:focus) .topbar,
@@ -179,15 +179,15 @@ small {
   line-height: 1.4;
 }
 .button.primary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--action);
+  color: var(--ink);
 }
 .button.primary:hover:not(:disabled) {
-  background: var(--accent-deep);
+  background: var(--action-hover);
 }
 .button.secondary {
-  border-color: #c8d1df;
-  background: var(--surface);
+  border-color: var(--line);
+  background: var(--field-surface);
 }
 .button.secondary:hover:not(:disabled),
 .button.ghost:hover,
@@ -223,9 +223,9 @@ small {
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  font-size: 27px;
-  letter-spacing: -0.06em;
+  gap: 10px;
+  font-size: 24px;
+  letter-spacing: -0.045em;
   font-weight: 650;
 }
 .logo-mark {
@@ -233,9 +233,9 @@ small {
   place-items: center;
   width: 37px;
   height: 37px;
-  background: var(--accent);
-  color: #fff;
-  border-radius: 10px;
+  background: var(--action);
+  color: var(--accent-deep);
+  border-radius: 9px;
 }
 .pill,
 .ownership-tag {
@@ -293,12 +293,12 @@ select {
   line-height: 1.5;
 }
 input::placeholder {
-  color: #65748b;
+  color: #667260;
   opacity: 1;
 }
 input:hover,
 select:hover {
-  border-bottom-color: #6f83a3;
+  border-bottom-color: #67765c;
 }
 .optional {
   margin-left: 4px;
@@ -331,8 +331,8 @@ select:hover {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #e8eefb;
-  color: #30579a;
+  background: var(--tint);
+  color: var(--accent);
   font-size: 14px;
   font-weight: 600;
 }
@@ -360,7 +360,7 @@ select:hover {
   color: var(--muted);
 }
 .empty svg {
-  color: #5f7cab;
+  color: var(--muted);
 }
 .empty h3 {
   color: var(--ink);
@@ -404,7 +404,7 @@ select:hover {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #12234080;
+  background: #1b2e224d;
   backdrop-filter: blur(3px);
 }
 .modal-backdrop:not([open]) { display: none; }
@@ -418,7 +418,7 @@ select:hover {
   background: var(--surface);
   border-radius: 16px;
   border: 1px solid var(--line);
-  box-shadow: 0 24px 80px #10234426;
+  box-shadow: 0 24px 80px #1b2e221a;
 }
 .modal:focus {
   outline: none;
@@ -481,8 +481,8 @@ select:hover {
   font-weight: 600;
 }
 .transfer-steps [aria-current="step"] > span {
-  background: var(--accent);
-  color: white;
+  background: var(--action);
+  color: var(--ink);
   border-color: var(--accent);
 }
 .transfer-steps .complete > span {
@@ -491,7 +491,7 @@ select:hover {
 }
 .amount-input.invalid {
   border-color: var(--error);
-  box-shadow: 0 0 0 1px var(--error);
+  background: #fff1f1;
 }
 .field-error {
   color: var(--error);
@@ -625,8 +625,7 @@ fieldset.pending-fields {
   margin-top: 8px;
 }
 .amount-input:focus-within {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+  background: var(--tint);
 }
 .amount-input > span {
   font-size: 26px;
@@ -700,11 +699,11 @@ fieldset.pending-fields {
   align-items: flex-start;
   gap: 10px;
   padding: 15px;
-  border: 1px solid #cddbf7;
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--tint);
   font-size: 14px;
-  color: #31507c;
+  color: var(--accent-deep);
 }
 .info-note > span {
   min-width: 0;
@@ -743,10 +742,10 @@ fieldset.pending-fields {
   gap: 12px;
   padding: 10px 16px;
   max-width: calc(100vw - 48px);
-  background: var(--navy);
+  background: var(--ink);
   color: #fff;
   border-radius: 10px;
-  box-shadow: 0 8px 32px #152d6133;
+  box-shadow: 0 8px 32px #1b2e2226;
   font-size: 15px;
 }
 .toast button {
@@ -754,9 +753,6 @@ fieldset.pending-fields {
   place-items: center;
   min-width: 44px;
   min-height: 44px;
-}
-.toast button:focus-visible {
-  outline-color: #fff;
 }
 
 /* PayBot is a read-only side sheet, not a floating marketing widget. */
@@ -779,7 +775,7 @@ fieldset.pending-fields {
   grid-template-rows: auto 1fr auto;
 }
 .paybot-panel::backdrop {
-  background: #12234070;
+  background: #1b2e2259;
 }
 .paybot-panel > header {
   display: flex;
@@ -800,7 +796,7 @@ fieldset.pending-fields {
   padding: 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #f8faff;
+  background: var(--field-surface);
 }
 .paybot-prompts {
   display: grid;
@@ -815,7 +811,7 @@ fieldset.pending-fields {
   min-height: 46px;
   padding: 10px 14px;
   text-align: left;
-  border: 1px solid #c9d5e8;
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
   font-size: 15px;
@@ -939,7 +935,7 @@ fieldset.pending-fields {
   }
 }
 
-::selection { background: #cbdcff; color: var(--ink); }
+::selection { background: var(--action); color: var(--ink); }
 input, select, textarea { caret-color: var(--accent); }
-.button.primary:active:not(:disabled) { background: #123781; }
-.button.secondary:active:not(:disabled) { background: #dce8ff; }
+.button.primary:active:not(:disabled) { background: #97cb55; }
+.button.secondary:active:not(:disabled) { background: #e1ecd5; }

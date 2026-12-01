@@ -69,15 +69,13 @@ export function Auth({
         </a>
         <div className="story-copy">
           <h2>
-            Every account.
+            All your accounts.
             <br />
-            Every transfer.
-            <br />
-            <em>A clearer view.</em>
+            <em>One clear view.</em>
           </h2>
           <p>
-            A considered space to manage your money, move it with confidence,
-            and share an account on your terms.
+            Check balances, send simulated payments and manage shared accounts
+            in one place.
           </p>
         </div>
         <div className="auth-illustration">
@@ -152,7 +150,6 @@ export function Auth({
               <label>
                 Full name
                 <input
-                  autoFocus
                   name="full_name"
                   required
                   maxLength={80}
@@ -165,7 +162,6 @@ export function Auth({
               <label>
                 {register ? "Username" : "Username or email"}
                 <input
-                  autoFocus={!register}
                   name="username"
                   required
                   autoComplete="username"
