@@ -122,8 +122,10 @@ elevation; no colored halos, glass, hard offset shadows or decorative gradients.
 ## Interaction and state contracts
 
 Every interactive component needs hover, keyboard focus, active/pressed and
-disabled/pending behavior. Focus uses a 3px outline with sufficient contrast and
-space; never remove it without an equivalent. Disabled controls are truly
+disabled/pending behavior. Focus uses one contrasting 2px outline with a 2px gap,
+without a second blue field border or a shadow halo. Grouped controls use an inset
+outline so focus does not cover neighbouring text; never remove the indicator.
+Disabled controls are truly
 disabled, not just dim. Pending actions state what is happening and block double
 submission, while completion and recovery stay discoverable.
 

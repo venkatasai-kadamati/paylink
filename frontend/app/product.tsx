@@ -561,7 +561,7 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
     finally { setBusy(false); }
   }
 
-  return <section className="activity-panel" aria-labelledby="payment-requests">
+  return <section className="activity-panel payment-requests-panel" aria-labelledby="payment-requests">
     <div className="section-heading">
       <h2 id="payment-requests">Payment requests</h2>
       <button className="button secondary small" onClick={() => { setError(""); void load(); }}>Refresh requests</button>
@@ -681,7 +681,7 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
     finally { setBusy(false); }
   }
 
-  return <details className="activity-panel payment-action" onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details className="payment-action monthly-budgets" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Monthly budgets</summary>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && open && !error && <p role="status">Loading budgets…</p>}

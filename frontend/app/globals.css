@@ -13,6 +13,8 @@
   --error: #aa2e36;
   --radius: 12px;
   --focus: #155eef;
+  --focus-width: 2px;
+  --focus-offset: 2px;
   --chart-in: #208064;
   --field-border: #7e8a9d;
   --font-input: 16px;
@@ -73,9 +75,8 @@ summary {
   -webkit-tap-highlight-color: transparent;
 }
 :focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 4px;
-  box-shadow: 0 0 0 2px var(--surface);
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 h1,
 h2,
@@ -277,10 +278,6 @@ input::placeholder {
 input:hover,
 select:hover {
   border-color: #6f83a3;
-}
-input:focus,
-select:focus {
-  border-color: var(--focus);
 }
 .optional {
   margin-left: 4px;
@@ -603,8 +600,8 @@ fieldset.pending-fields {
   margin-top: 8px;
 }
 .amount-input:focus-within {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 .amount-input > span {
   font-size: 26px;
