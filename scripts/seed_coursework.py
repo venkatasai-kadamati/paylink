@@ -1,4 +1,4 @@
-"""Seed or clean up a bounded synthetic dataset in all 12 PayLink tables.
+"""Seed or clean up synthetic PayLink data without changing shared catalogs.
 
 Local: .venv/bin/python scripts/seed_coursework.py [--cleanup]
 Hosted: bind the owner DATABASE_URL, then pass --hosted-project wktoypofpksgbjwtadrn.
@@ -26,11 +26,11 @@ PROJECT = 'wktoypofpksgbjwtadrn'
 PREFIX = 'syn_coursework_'
 FIRST_EMAIL = PREFIX + '0@synthetic.paylink.test'
 MAX_ROWS = 50_000
+REFERENCE_TABLES = ('banks', 'spending_categories')
+CATEGORY_CODES = ('food', 'household', 'transport', 'other')
 TABLES = {
     # Key columns come first, in dependency order across tables.
     'users': (1, 'id username email phone full_name password_hash created_at'),
-    'banks': (1, 'id routing_number name'),
-    'spending_categories': (1, 'code label'),
     'bank_accounts': (1, 'id bank_id account_number account_type label balance_cents opening_balance_cents active created_at'),
     'account_holders': (2, 'user_id account_id joined_at'),
     'account_invitations': (1, 'id account_id inviter_id invitee_id created_at expires_at decision decided_at'),
@@ -47,13 +47,11 @@ def course_id(kind, number):
     return identity(kind, number, 'coursework')
 
 
-def dataset(anchor, password_hash):
+def dataset(anchor, password_hash, banks):
     rows = {table: [] for table in TABLES}
     rnd = Random(35048)
     people = [course_id('user', i) for i in range(1500)]
     accounts = [course_id('account', i) for i in range(1800)]
-    banks = [course_id('bank', i) for i in range(5)]
-    categories = ('groceries', 'utilities', 'commute', 'leisure')
     memos = ('Groceries', 'Utilities split', 'Train tickets', 'Weekend outing')
     delta = [0] * len(accounts)
     outgoing = [0] * len(accounts)
@@ -63,10 +61,6 @@ def dataset(anchor, password_hash):
         login = PREFIX + str(i)
         rows['users'].append((user, login, login + '@synthetic.paylink.test', None,
                               f'Synthetic customer {i}', password_hash, opened - timedelta(days=1)))
-    for i, bank in enumerate(banks):
-        rows['banks'].append((bank, str(990016500 + i), f'ZZ Synthetic Bank {i + 1}'))
-    for category in categories:
-        rows['spending_categories'].append((PREFIX + category, f'Synthetic {category}'))
     for i, account in enumerate(accounts):
         rows['account_holders'].append((people[i % len(people)], account, opened))
 
@@ -80,14 +74,15 @@ def dataset(anchor, password_hash):
                                             created, expires, decision, decided))
         if decision == 'accepted':
             rows['account_holders'].append((invitee, accounts[i], decided))
-    for i in range(1000):
+    for i in range(1009):
         recipient = (i + 41) % len(people)
+        age = rnd.randint(1, 180) if i < 1000 else i - 999
         rows['saved_recipients'].append((people[i], people[recipient], accounts[recipient],
-                                         anchor - timedelta(days=rnd.randint(1, 180))))
+                                         anchor - timedelta(days=age)))
     for i in range(450):
         month = (anchor - timedelta(days=rnd.randint(1, 180))).date().replace(day=1)
-        for category in categories:
-            rows['monthly_budgets'].append((people[i], month, PREFIX + category,
+        for category in CATEGORY_CODES:
+            rows['monthly_budgets'].append((people[i], month, category,
                                             rnd.randint(10, 80) * 1000))
 
     for i in range(10950):
@@ -95,7 +90,7 @@ def dataset(anchor, password_hash):
         owner = src % len(people)
         dst = (owner + rnd.randint(1, 500)) % len(people)
         amount = rnd.randint(200, 14000)
-        category = i % len(categories)
+        category = i % len(CATEGORY_CODES)
         created = anchor - timedelta(seconds=rnd.randrange(180 * 86400))
         transfer_id = course_id('transfer', i)
         request_id = course_id('request', i)
@@ -108,7 +103,7 @@ def dataset(anchor, password_hash):
         rows['transfer_postings'].extend(((transfer_id, 'debit', accounts[src], -amount),
                                           (transfer_id, 'credit', accounts[dst], amount)))
         if i < 5500:
-            rows['transfer_categories'].append((people[owner], transfer_id, PREFIX + categories[category]))
+            rows['transfer_categories'].append((people[owner], transfer_id, CATEGORY_CODES[category]))
         if i < 3000:
             rows['payment_requests'].append((request_id, people[dst], people[owner], accounts[dst],
                                              amount, memo, status, transfer_id if paid else None,
@@ -154,13 +149,15 @@ def stage(c, table, columns, rows):
 
 
 def snapshot(c, staged):
+    sources = {table: (sql.Identifier('paylink', table), sql.SQL('TRUE')) for table in REFERENCE_TABLES}
+    for table, (live, fixture, _, match) in staged.items():
+        sources[table] = live, sql.SQL('NOT EXISTS (SELECT 1 FROM {} s WHERE {})').format(fixture, match)
     return {
         table: c.execute(sql.SQL("""
             SELECT count(*), md5(coalesce(string_agg(value, '' ORDER BY value), ''))
-            FROM (SELECT to_jsonb(l)::text AS value FROM {} l
-                  WHERE NOT EXISTS (SELECT 1 FROM {} s WHERE {})) old_rows
-        """).format(live, fixture, match)).fetchone()
-        for table, (live, fixture, _, match) in staged.items()
+            FROM (SELECT to_jsonb(l)::text AS value FROM {} l WHERE {}) old_rows
+        """).format(live, predicate)).fetchone()
+        for table, (live, predicate) in sources.items()
     }
 
 
@@ -175,7 +172,7 @@ def run(c, cleanup=False, as_of=None):
         tables = {row[0] for row in c.execute("""
             SELECT tablename FROM pg_tables WHERE schemaname = 'paylink'
         """)}
-        if tables != TABLES.keys():
+        if tables != TABLES.keys() | set(REFERENCE_TABLES):
             raise RuntimeError(f'Unexpected PayLink table set: {sorted(tables)}')
         reconcile(c)
         marker = c.execute('SELECT email, created_at, password_hash FROM paylink.users WHERE id = %s',
@@ -187,7 +184,11 @@ def run(c, cleanup=False, as_of=None):
         if anchor > datetime.now(timezone.utc):
             raise ValueError('The anchor date cannot be in the future')
         password_hash = marker[2] if marker else PasswordHasher().hash(token_urlsafe(48))
-        rows = dataset(anchor, password_hash)
+        banks = [row[0] for row in c.execute('SELECT id FROM paylink.banks ORDER BY id')]
+        categories = {row[0] for row in c.execute('SELECT code FROM paylink.spending_categories')}
+        if not banks or not set(CATEGORY_CODES) <= categories:
+            raise RuntimeError('PayLink bank or spending category references are missing')
+        rows = dataset(anchor, password_hash, banks)
         staged = {}
         existing = 0
         for table, (key_count, names) in TABLES.items():
@@ -220,7 +221,8 @@ def run(c, cleanup=False, as_of=None):
             raise RuntimeError('Non-coursework rows changed; aborting')
         checks = reconcile(c)
         counts = {}
-        for table, (live, _, _, _) in staged.items():
+        for table in sorted(tables):
+            live = sql.Identifier('paylink', table)
             c.execute(sql.SQL('ANALYZE {}').format(live))
             counts[table] = c.execute(sql.SQL('SELECT count(*) FROM {}').format(live)).fetchone()[0]
     return counts, checks
