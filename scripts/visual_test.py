@@ -244,6 +244,10 @@ def main():
                         check(source_box is not None and action_box is not None and
                               action_box["y"] - source_box["y"] - source_box["height"] >= 12,
                               f"Accounts-{width}: request actions crowd the source field")
+                        panel_box = page.locator(".payment-requests-panel").bounding_box()
+                        check(panel_box is not None and action_box is not None and
+                              panel_box["y"] + panel_box["height"] - action_box["y"] - action_box["height"] >= 16,
+                              f"Accounts-{width}: request actions lack panel clearance")
                     if tab == "Activity":
                         categories = page.locator("details.activity-panel.payment-action")
                         categories.locator(":scope > summary").click()

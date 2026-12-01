@@ -619,8 +619,7 @@
 .filters button:focus-visible,
 .chart-range button:focus-visible,
 .search-box > .icon-button:focus-visible,
-.password-field button:focus-visible,
-.activity-panel tbody tr:focus-visible {
+.password-field button:focus-visible {
   outline-offset: -3px;
 }
 .page-heading h1:focus {
@@ -1332,7 +1331,7 @@ tbody tr:last-child td {
 .payment-action {
   margin-block: var(--space-4);
 }
-.payment-requests-panel,
+.activity-panel.payment-requests-panel,
 .activity-panel.payment-action {
   padding-bottom: var(--space-6);
 }
@@ -1932,6 +1931,10 @@ form.payment-action label,
   }
   .activity-panel {
     padding: 20px 20px 0;
+  }
+  .activity-panel.payment-requests-panel,
+  .activity-panel.payment-action {
+    padding-bottom: 20px;
   }
   .table-scroll {
     margin-inline: -20px;
