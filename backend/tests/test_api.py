@@ -186,24 +186,49 @@ def test_registered_workflow_authorization_insights_csv():
             assert d.post(path,json={'decision':'accepted'}).json()['decision']=='accepted'
             assert any(x['id']==a for x in d.get('/api/accounts').json())
             original=r.json()['id']
-            path=f'/api/transfers/{original}/reversal'
-            reversal_body={'reason':'Duplicate payment','idempotency_key':str(uuid4())}
-            # a is joint now, but only the holder of the credited dest account may return it.
-            assert c.post(path,json=reversal_body).status_code==409
-            assert d.post(path,json={**reversal_body,'reason':'   '}).status_code==422
-            reversal=d.post(path,json=reversal_body)
-            assert reversal.status_code==201,reversal.text
-            assert d.post(path,json=reversal_body).json()==reversal.json()
+            assert d.post(f'/api/transfers/{original}/reversal',json={}).status_code==404
             detail=c.get(f'/api/transfers/{original}/detail').json()
-            assert detail['reversal']==reversal.json()
+            assert detail['reversal'] is None
             assert [p['delta_cents'] for p in detail['postings']]==[-1234,1234]
-            with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
-                conn.execute("UPDATE paylink.transfers SET created_at=CURRENT_TIMESTAMP-interval '40 days' WHERE id=%s",(original,))
-            comparison=c.get('/api/insights/report',params={'days':30}).json()
-            assert comparison['summary']=={'sent_cents':0,'received_cents':1234,'transfer_count':1}
-            assert comparison['previous']=={'sent_cents':1234,'received_cents':0,'transfer_count':1}
+
+            saved={'recipient_id':ids[1],'account_id':dest}
+            assert c.post('/api/saved-recipients',json={**saved,'account_id':starter_ids[0]}).status_code==404
+            for _ in range(2):
+                assert c.post('/api/saved-recipients',json=saved).status_code==201
+            assert [row['account_id'] for row in c.get('/api/saved-recipients').json()]==[dest]
+            assert d.get('/api/saved-recipients').json()==[]
+            assert c.delete(f'/api/saved-recipients/{ids[1]}/{dest}').status_code==200
+            assert c.get('/api/saved-recipients').json()==[]
+
+            assert d.post(f'/api/transfers/{original}/category',json={'category_code':'food'}).status_code==404
+            assert c.post(f'/api/transfers/{original}/category',json={'category_code':'food'}).status_code==200
+            assert c.get(f'/api/transfers/{original}/detail').json()['category_code']=='food'
+            assert d.get(f'/api/transfers/{original}/detail').json()['category_code'] is None
+            assert {x['code']:x['total_cents'] for x in c.get('/api/spending-categories').json()}['food']==1234
+
+            request={'id':str(uuid4()),'username':name,'destination_account_id':dest,'amount_cents':200,'memo':'Lunch'}
+            assert d.post('/api/payment-requests',json={**request,'destination_account_id':starter_ids[0]}).status_code==409
+            created=d.post('/api/payment-requests',json=request)
+            assert created.status_code==201,created.text
+            assert d.post('/api/payment-requests',json=request).json()==created.json()
+            assert c.get('/api/payment-requests').json()[0]['status']=='pending'
+            decision=f"/api/payment-requests/{request['id']}/decision"
+            pay={'decision':'paid','source_account_id':starter_ids[0]}
+            assert d.post(decision,json=pay).status_code==409
+            payment=c.post(decision,json=pay)
+            assert payment.status_code==200,payment.text
+            assert c.post(decision,json=pay).json()==payment.json()
+            assert c.post(decision,json={'decision':'declined'}).status_code==409
+            post=c.get(f"/api/transfers/{payment.json()['paid_transfer_id']}/detail").json()
+            assert [p['delta_cents'] for p in post['postings']]==[-200,200]
+            declined=d.post('/api/payment-requests',json={**request,'id':str(uuid4())}).json()
+            status=c.post(f"/api/payment-requests/{declined['id']}/decision",json={'decision':'declined'})
+            assert (status.json()['status'],status.json()['paid_transfer_id'])==('declined',None)
     finally:
         with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+            conn.execute('DELETE FROM paylink.saved_recipients WHERE user_id=ANY(%s::uuid[])',(ids,))
+            conn.execute('DELETE FROM paylink.transfer_categories WHERE user_id=ANY(%s::uuid[])',(ids,))
+            conn.execute('DELETE FROM paylink.payment_requests WHERE requester_id=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.account_invitations WHERE inviter_id=ANY(%s::uuid[])',(ids,))
             conn.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[]))',(ids,))
             conn.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[]))',(ids,))

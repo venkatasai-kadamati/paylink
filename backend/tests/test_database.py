@@ -149,6 +149,7 @@ def case():
         c.execute('INSERT INTO paylink.account_holders(user_id,account_id) VALUES(%s,%s),(%s,%s)',(actor,a,other,b))
     yield actor,other,bank,a,b
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('DELETE FROM paylink.payment_requests WHERE requester_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)',(actor,other,actor,other))
         c.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by IN(%s,%s))',(actor,other))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s))',(a,b,a,b))
@@ -303,7 +304,8 @@ def test_joint_ownership_limit_serializes_with_account_opening(case):
 def test_application_schema_and_restricted_privileges():
     with psycopg.connect(C['DATABASE_URL']) as c:
         new_tables={'account_invitations','transfer_postings','transfer_reversals'}
-        assert {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='paylink'")}=={'users','banks','bank_accounts','account_holders','transfers'} | new_tables
+        assert {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='paylink'")}=={'users','banks','bank_accounts','account_holders','transfers','saved_recipients',
+            'payment_requests','spending_categories','transfer_categories'} | new_tables
         assert all(r[0] for r in c.execute("SELECT rowsecurity FROM pg_tables WHERE schemaname='paylink'"))
         assert c.execute("""SELECT to_regclass('paylink.transfers_created_time_idx'),
                                    to_regclass('paylink.transfer_postings_account_idx')""").fetchone()==(None,None)
@@ -394,46 +396,32 @@ def test_invitation_acceptance_serializes_with_opening(case):
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE user_id=%s',(v,)).fetchone()==(4,)
 
-def reverse(actor,original,key,reason='Duplicate payment'):
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        return c.execute('SELECT reversing_transfer_id FROM paylink.reverse_transfer(%s,%s,%s,%s)',
-                         (actor,original,reason,key)).fetchone()[0]
-
-def test_reversal_and_postings(case):
-    u,v,_,a,b=case
-    original=transfer(u,a,b,500)
-    with pytest.raises(errors.RaiseException,match='not available'):
-        reverse(u,original,uuid4())
-    key=uuid4()
-    with ThreadPoolExecutor(2) as pool:
-        ids=set(pool.map(lambda _:reverse(v,original,key),range(2)))
-    assert len(ids)==1
-    compensation=ids.pop()
-    assert balances(a,b)=={a:10000,b:10000}
-    with pytest.raises(errors.RaiseException,match='already reversed'):
-        reverse(v,original,key,'Different reason')
-    with pytest.raises(errors.RaiseException,match='already reversed'):
-        reverse(v,original,uuid4())
-    with pytest.raises(errors.RaiseException,match='cannot be reversed'):
-        reverse(u,compensation,uuid4())
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        postings,reversal=c.execute('SELECT postings,reversal FROM paylink.transfer_detail(%s,%s)',(v,original)).fetchone()
-        assert postings==[{'side':'debit','account_id':str(a),'delta_cents':-500},
-                          {'side':'credit','account_id':str(b),'delta_cents':500}]
-        assert reversal['reversing_transfer_id']==str(compensation)
-        assert c.execute('SELECT * FROM paylink.transfer_detail(%s,%s)',(uuid4(),original)).fetchone() is None
-
-def test_reversal_rolls_back_when_balance_insufficient(case):
-    u,v,_,a,b=case
-    original=transfer(u,a,b,500)
-    transfer(v,b,a,10300)
-    key=uuid4()
-    with pytest.raises(errors.RaiseException,match='Insufficient funds'):
-        reverse(v,original,key)
-    assert balances(a,b)=={a:19800,b:200}
+def test_payment_request_concurrency_and_insufficient_funds(case):
+    requester,payer,_,destination,source=case
+    valid,large=uuid4(),uuid4()
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute('SELECT id FROM paylink.transfers WHERE initiated_by=%s AND idempotency_key=%s',(v,key)).fetchone() is None
-        assert c.execute('SELECT 1 FROM paylink.transfer_reversals WHERE original_transfer_id=%s',(original,)).fetchone() is None
+        for key,cents in [(valid,500),(large,20000)]:
+            c.execute('''INSERT INTO paylink.payment_requests
+                (id,requester_id,payer_id,destination_account_id,amount_cents,memo)
+                VALUES(%s,%s,%s,%s,%s,'Test request')''',(key,requester,payer,destination,cents))
+        assert c.execute("SELECT to_regprocedure('paylink.reverse_transfer(uuid,uuid,text,uuid)')").fetchone()==(None,)
+
+    def pay(request_id):
+        with psycopg.connect(C['DATABASE_URL']) as c:
+            return c.execute("SELECT paid_transfer_id FROM paylink.resolve_payment_request(%s,%s,%s,'paid')",
+                             (payer,request_id,source)).fetchone()[0]
+
+    with pytest.raises(errors.RaiseException,match='Insufficient funds'):
+        pay(large)
+    assert balances(destination,source)=={destination:10000,source:10000}
+    with ThreadPoolExecutor(4) as pool:
+        receipts=set(pool.map(pay,[valid]*4))
+    assert len(receipts)==1
+    assert balances(destination,source)=={destination:10500,source:9500}
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        assert c.execute('SELECT status,paid_transfer_id FROM paylink.payment_requests WHERE id=%s',(large,)).fetchone()==('pending',None)
+        assert c.execute('SELECT count(*) FROM paylink.account_reconciliation WHERE account_id IN(%s,%s) AND difference_cents<>0',
+                         (destination,source)).fetchone()==(0,)
 
 def test_deferred_posting_checks_reject_missing_and_mismatched_legs(case):
     u,_,_,a,b=case

@@ -113,16 +113,22 @@ class HolderCreate(BaseModel):
 class InvitationDecision(BaseModel):
     decision: Literal['accepted','declined','cancelled']
 
-class ReversalCreate(BaseModel):
-    reason: str = Field(min_length=1, max_length=140)
-    idempotency_key: UUID
+class SavedRecipient(BaseModel):
+    recipient_id: UUID
+    account_id: UUID
 
-    @field_validator('reason')
-    @classmethod
-    def nonblank_reason(cls, value):
-        if not value.strip():
-            raise ValueError('Enter a reason')
-        return value.strip()
+class PaymentRequestCreate(HolderCreate):
+    id: UUID
+    destination_account_id: UUID
+    amount_cents: int = Field(strict=True, ge=1, le=100000000)
+    memo: str = Field(default='', max_length=140)
+
+class PaymentRequestDecision(BaseModel):
+    decision: Literal['paid', 'declined']
+    source_account_id: UUID | None = None
+
+class TransferCategory(BaseModel):
+    category_code: Literal['food', 'household', 'transport', 'other'] | None
 
 class TransferCreate(BaseModel):
     source_account_id: UUID
@@ -249,6 +255,84 @@ def recipients(user:User,q:str=''):
           WHERE (u.username=%s OR u.email=%s OR u.phone=%s) AND u.id<>%s AND a.active
           ORDER BY a.created_at LIMIT 8''',(q.lower().strip(),q.lower().strip(),q.strip(),user['id'])).fetchall()
 
+@app.get('/api/saved-recipients')
+def saved_recipients(user: User):
+    with pool.connection() as c:
+        return c.execute('''SELECT u.id,u.username,u.full_name,a.id AS account_id,b.name AS bank_name,
+            right(a.account_number,4) AS last4,a.account_type,
+            (SELECT count(*) FROM paylink.account_holders h WHERE h.account_id=a.id) AS holder_count
+            FROM paylink.saved_recipients s
+            JOIN paylink.users u ON u.id=s.recipient_id
+            JOIN paylink.bank_accounts a ON a.id=s.account_id
+            JOIN paylink.banks b ON b.id=a.bank_id
+            WHERE s.user_id=%s AND a.active ORDER BY u.full_name, u.id, a.id''', (user['id'],)).fetchall()
+
+@app.post('/api/saved-recipients', status_code=201)
+def save_recipient(body: SavedRecipient, user: User):
+    with pool.connection() as c:
+        available = c.execute('''SELECT 1 FROM paylink.account_holders h
+            JOIN paylink.bank_accounts a ON a.id=h.account_id
+            WHERE h.user_id=%s AND h.account_id=%s AND h.user_id<>%s AND a.active''',
+            (body.recipient_id, body.account_id, user['id'])).fetchone()
+        if available is None:
+            raise HTTPException(404, 'Recipient account is unavailable')
+        c.execute('''INSERT INTO paylink.saved_recipients (user_id,recipient_id,account_id)
+            VALUES (%s,%s,%s) ON CONFLICT DO NOTHING''', (user['id'], body.recipient_id, body.account_id))
+    return {'saved': True}
+
+@app.delete('/api/saved-recipients/{recipient_id}/{account_id}')
+def remove_saved_recipient(recipient_id: UUID, account_id: UUID, user: User):
+    with pool.connection() as c:
+        c.execute('DELETE FROM paylink.saved_recipients WHERE (user_id,recipient_id,account_id)=(%s,%s,%s)',
+                  (user['id'], recipient_id, account_id))
+    return {'saved': False}
+
+@app.get('/api/payment-requests')
+def payment_requests(user: User):
+    with pool.connection() as c:
+        return c.execute('''SELECT r.*, requester.full_name AS requester_name, payer.full_name AS payer_name,
+            a.label AS destination_label
+            FROM paylink.payment_requests r
+            JOIN paylink.users requester ON requester.id=r.requester_id
+            JOIN paylink.users payer ON payer.id=r.payer_id
+            JOIN paylink.bank_accounts a ON a.id=r.destination_account_id
+            WHERE r.requester_id=%s OR r.payer_id=%s
+            ORDER BY (r.status='pending') DESC, r.created_at DESC, r.id DESC LIMIT 100''',
+            (user['id'], user['id'])).fetchall()
+
+@app.post('/api/payment-requests', status_code=201)
+def create_payment_request(body: PaymentRequestCreate, user: User):
+    with pool.connection() as c:
+        row = c.execute('''INSERT INTO paylink.payment_requests
+            (id, requester_id, payer_id, destination_account_id, amount_cents, memo)
+            SELECT %s, h.user_id, payer.id, a.id, %s, %s
+            FROM paylink.account_holders h
+            JOIN paylink.bank_accounts a ON a.id=h.account_id
+            JOIN paylink.users payer ON payer.username=%s AND payer.id<>h.user_id
+            WHERE h.user_id=%s AND a.id=%s AND a.active
+            ON CONFLICT (id) DO NOTHING RETURNING *''', (body.id, body.amount_cents, body.memo, body.username,
+            user['id'], body.destination_account_id)).fetchone()
+        if row is None:
+            row = c.execute('''SELECT r.* FROM paylink.payment_requests r
+                JOIN paylink.users payer ON payer.id=r.payer_id
+                WHERE r.id=%s AND r.requester_id=%s AND payer.username=%s
+                  AND r.destination_account_id=%s AND r.amount_cents=%s AND r.memo=%s''',
+                (body.id, user['id'], body.username, body.destination_account_id, body.amount_cents, body.memo)).fetchone()
+        if row is None:
+            raise HTTPException(409, 'Choose your active account and a different registered user')
+    return row
+
+@app.post('/api/payment-requests/{request_id}/decision')
+def decide_payment_request(request_id: UUID, body: PaymentRequestDecision, user: User):
+    try:
+        with pool.connection() as c:
+            return c.execute('SELECT * FROM paylink.resolve_payment_request(%s,%s,%s,%s)',
+                             (user['id'], request_id, body.source_account_id, body.decision)).fetchone()
+    except errors.RaiseException as e:
+        raise HTTPException(409, e.diag.message_primary)
+    except errors.CheckViolation:
+        raise HTTPException(409, 'Payment exceeds an account limit')
+
 @app.get('/api/accounts/{account_id}/holders')
 def account_owners(account_id:UUID,user:User):
     with pool.connection() as c:
@@ -299,21 +383,45 @@ def decide_invitation(invitation_id:UUID,body:InvitationDecision,user:User):
                              (user['id'],invitation_id,body.decision)).fetchone()
     except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
 
-@app.post('/api/transfers/{transfer_id}/reversal',status_code=201)
-def reverse_transfer(transfer_id:UUID,body:ReversalCreate,user:User):
-    try:
-        with pool.connection() as c:
-            return c.execute('SELECT * FROM paylink.reverse_transfer(%s,%s,%s,%s)',
-                             (user['id'],transfer_id,body.reason,body.idempotency_key)).fetchone()
-    except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
-    except errors.CheckViolation: raise HTTPException(409,'Transfer exceeds an account limit')
-
 @app.get('/api/transfers/{transfer_id}/detail')
-def transfer_detail(transfer_id:UUID,user:User):
+def transfer_detail(transfer_id: UUID, user: User):
     with pool.connection() as c:
-        row = c.execute('SELECT * FROM paylink.transfer_detail(%s,%s)', (user['id'],transfer_id)).fetchone()
-    if row is None: raise HTTPException(404,'Transfer not found')
+        row = c.execute('''SELECT detail.*, category.category_code
+            FROM paylink.transfer_detail(%s,%s) detail
+            LEFT JOIN paylink.transfer_categories category ON category.transfer_id=detail.transfer_id
+                AND category.user_id=%s''', (user['id'], transfer_id, user['id'])).fetchone()
+    if row is None:
+        raise HTTPException(404, 'Transfer not found')
     return row
+
+@app.get('/api/spending-categories')
+def spending_categories(user: User):
+    with pool.connection() as c:
+        return c.execute('''SELECT category.code, category.label, coalesce(sum(t.amount_cents),0)::bigint AS total_cents
+            FROM paylink.spending_categories category
+            LEFT JOIN paylink.transfer_categories chosen ON chosen.category_code=category.code AND chosen.user_id=%s
+            LEFT JOIN paylink.transfers t ON t.id=chosen.transfer_id
+            GROUP BY category.code,category.label ORDER BY category.label''', (user['id'],)).fetchall()
+
+@app.post('/api/transfers/{transfer_id}/category')
+def categorize_transfer(transfer_id: UUID, body: TransferCategory, user: User):
+    with pool.connection() as c:
+        allowed = c.execute('''SELECT 1 FROM paylink.transfers t
+            WHERE t.id=%s AND EXISTS (SELECT 1 FROM paylink.account_holders
+                WHERE user_id=%s AND account_id=t.source_account_id)
+            AND NOT EXISTS (SELECT 1 FROM paylink.account_holders
+                WHERE user_id=%s AND account_id=t.destination_account_id)''',
+            (transfer_id, user['id'], user['id'])).fetchone()
+        if allowed is None:
+            raise HTTPException(404, 'Only outgoing payments can be categorized')
+        if body.category_code is None:
+            c.execute('DELETE FROM paylink.transfer_categories WHERE user_id=%s AND transfer_id=%s',
+                      (user['id'], transfer_id))
+        else:
+            c.execute('''INSERT INTO paylink.transfer_categories (user_id,transfer_id,category_code)
+                VALUES (%s,%s,%s) ON CONFLICT (user_id,transfer_id)
+                DO UPDATE SET category_code=excluded.category_code''', (user['id'], transfer_id, body.category_code))
+    return {'category_code': body.category_code}
 
 HISTORY_SQL = '''WITH mine AS (SELECT account_id FROM paylink.account_holders WHERE user_id=%s),
  candidates AS (

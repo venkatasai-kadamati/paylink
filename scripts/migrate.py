@@ -14,6 +14,8 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
     c.execute('CREATE SCHEMA IF NOT EXISTS paylink_meta')
     c.execute('CREATE TABLE IF NOT EXISTS paylink_meta.migrations(name text PRIMARY KEY, applied_at timestamptz DEFAULT now())')
     c.execute('SELECT pg_advisory_xact_lock(56005600)')
+    if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='paylink_api'").fetchone():
+        c.execute(sql.SQL('CREATE ROLE paylink_api LOGIN PASSWORD {}').format(sql.Literal(unquote(api.password or ''))))
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
         if c.execute('SELECT 1 FROM paylink_meta.migrations WHERE name=%s',(path.name,)).fetchone(): continue
         # Strip migration transaction wrappers; outer connection commits the version marker atomically.
@@ -22,8 +24,6 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
             raise RuntimeError(f'Refusing to mark empty migration as applied: {path.name}')
         c.execute(text)
         c.execute('INSERT INTO paylink_meta.migrations(name) VALUES(%s)',(path.name,))
-    if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='paylink_api'").fetchone():
-        c.execute(sql.SQL('CREATE ROLE paylink_api LOGIN PASSWORD {}').format(sql.Literal(unquote(api.password or ''))))
     c.execute('GRANT USAGE ON SCHEMA paylink TO paylink_api')
     c.execute('GRANT SELECT ON paylink.users, paylink.banks, paylink.bank_accounts, paylink.account_holders, paylink.transfers TO paylink_api')
     c.execute('GRANT INSERT ON paylink.users TO paylink_api')
@@ -38,6 +38,5 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
         paylink.send_account_invitation(uuid,uuid,text),
         paylink.decide_account_invitation(uuid,uuid,text),
         paylink.list_account_invitations(uuid),
-        paylink.transfer_detail(uuid,uuid),
-        paylink.reverse_transfer(uuid,uuid,text,uuid) TO paylink_api''')
+        paylink.transfer_detail(uuid,uuid) TO paylink_api''')
 print('Migrations applied; backend role has read/registration and controlled function access. No direct balance updates.')

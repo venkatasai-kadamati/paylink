@@ -1,7 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowDownLeft,
   ArrowRight,
   Check,
   Copy,
@@ -49,6 +48,7 @@ type Transfer = {
 };
 type Ledger = {
   transfer_id: string;
+  category_code?: string | null;
   postings: { side: string; account_id: string; delta_cents: number }[];
   reversal: {
     original_transfer_id: string;
@@ -222,69 +222,59 @@ export function InvitationCenter({
   );
 }
 
+type Category = { code: string; label: string; total_cents: number };
+
 export function TransferReceipt({
   transfer,
-  accounts,
   hidden,
-  onUpdated,
   onPendingChange,
+  onCategorySaved,
 }: {
   transfer: Transfer;
-  accounts: Account[];
   hidden: boolean;
-  onUpdated: () => void;
   onPendingChange: (pending: boolean) => void;
+  onCategorySaved: () => void;
 }) {
-  const [ledger, setLedger] = useState<Ledger | null>(null),
-    [error, setError] = useState(""),
-    [copied, setCopied] = useState(false),
-    [returning, setReturning] = useState(false),
-    [returnCompleted, setReturnCompleted] = useState(false),
-    [reason, setReason] = useState(""),
-    [busy, setBusy] = useState(false),
-    [version, setVersion] = useState(0);
-  const key = useRef("");
-  const submitting = useRef(false);
-  const copyButton = useRef<HTMLButtonElement>(null);
+  const [ledger, setLedger] = useState<Ledger | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [category, setCategory] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [saved, setSaved] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     setError("");
-    api<Ledger>("/transfers/" + transfer.id + "/detail")
-      .then((v) => {
-        if (!cancelled) setLedger(v);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(e.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [transfer.id, version]);
-  const received = ledger?.postings?.find((p) => p.side === "credit");
-  const canReturn =
-    !!received &&
-    accounts.some((a) => a.id === received.account_id && a.active) &&
-    !ledger?.reversal && !returnCompleted;
-  async function reverse() {
-    if (submitting.current) return;
-    submitting.current = true;
+    Promise.all([
+      api<Ledger>("/transfers/" + transfer.id + "/detail"),
+      transfer.direction === "sent" ? api<Category[]>("/spending-categories") : Promise.resolve([]),
+    ]).then(([receipt, options]) => {
+      if (!cancelled) {
+        setLedger(receipt);
+        setCategory(receipt.category_code ?? "");
+        setCategories(options);
+      }
+    }).catch((e) => {
+      if (!cancelled) setError(e.message);
+    });
+    return () => { cancelled = true; };
+  }, [transfer.id, transfer.direction, version]);
+
+  async function saveCategory(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     setBusy(true);
     onPendingChange(true);
     setError("");
-    if (!key.current) key.current = crypto.randomUUID();
     try {
-      await api("/transfers/" + transfer.id + "/reversal", {
-        reason,
-        idempotency_key: key.current,
-      });
-      setReturnCompleted(true);
-      setReturning(false);
-      setVersion((v) => v + 1);
-      onUpdated();
+      await api("/transfers/" + transfer.id + "/category", { category_code: category || null });
+      setLedger((previous) => previous ? { ...previous, category_code: category || null } : previous);
+      setSaved(true);
+      onCategorySaved();
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      submitting.current = false;
       setBusy(false);
       onPendingChange(false);
     }
@@ -296,7 +286,7 @@ export function TransferReceipt({
           <Check size={26} />
         </span>
         <span className="muted" role="status">
-          {ledger?.reversal || returnCompleted ? "Returned transfer" : "Completed transfer"}
+          {ledger?.reversal ? "Historical return record" : "Completed transfer"}
         </span>
         <div className="receipt-amount">
           {hidden ? "••••••" : money(transfer.amount_cents)}
@@ -383,7 +373,6 @@ export function TransferReceipt({
         </div>
       )}
       <button
-        ref={copyButton}
         className="button secondary full"
         onClick={async () => {
           try {
@@ -400,71 +389,17 @@ export function TransferReceipt({
       <span className="sr-only" role="status">
         {copied ? "Transfer reference copied to clipboard." : ""}
       </span>
-      {canReturn && !returning && (
-        <button
-          className="button ghost full return-trigger"
-          onClick={() => setReturning(true)}
-        >
-          <RotateCcw size={16} />
-          Return this payment
-        </button>
-      )}
-      {returning && (
-        <form
-          className="return-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            reverse();
-          }}
-        >
-          <h3>
-            Return {hidden ? "this amount" : money(transfer.amount_cents)}?
-          </h3>
-          <p>
-            This sends the full amount back to the original account. The
-            original transfer stays in your history.
-          </p>
+      {categories.length > 0 && (
+        <form className="payment-action" onSubmit={saveCategory}>
           <label>
-            Reason
-            <input
-              autoFocus
-              data-autofocus
-              value={reason}
-              disabled={busy}
-              onChange={(e) => {
-                setReason(e.target.value);
-                key.current = "";
-              }}
-              required
-              minLength={1}
-              maxLength={140}
-              placeholder="e.g. Duplicate payment"
-            />
+            Spending category
+            <select value={category} disabled={busy} onChange={(e) => { setCategory(e.target.value); setSaved(false); }}>
+              <option value="">Uncategorized</option>
+              {categories.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+            </select>
           </label>
-          <div className="section-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                setReturning(false);
-                copyButton.current?.focus();
-              }}
-            >
-              Keep payment
-            </button>
-            <button
-              className="button primary"
-              disabled={busy || !reason.trim()}
-            >
-              {busy ? (
-                <LoaderCircle className="spin" size={16} />
-              ) : (
-                <ArrowDownLeft size={16} />
-              )}
-              {busy ? "Returning payment…" : "Confirm return"}
-            </button>
-          </div>
+          <button className="button secondary" disabled={busy || category === (ledger?.category_code ?? "")}>Save category</button>
+          {saved && <span className="muted" role="status">Category saved</span>}
         </form>
       )}
     </>
@@ -551,4 +486,142 @@ export function AccountDetails({
       )}
     </>
   );
+}
+
+
+type PaymentRequest = {
+  id: string;
+  payer_id: string;
+  requester_name: string;
+  payer_name: string;
+  destination_account_id: string;
+  destination_label: string;
+  amount_cents: number;
+  memo: string;
+  status: "pending" | "paid" | "declined";
+};
+
+export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
+  accounts: Account[];
+  userId: string;
+  hidden: boolean;
+  onRefresh: () => Promise<unknown>;
+}) {
+  const [items, setItems] = useState<PaymentRequest[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const requestKey = useRef<{ id: string; payload: string } | null>(null);
+  const activeAccounts = accounts.filter((a) => a.active);
+  const load = useCallback(async () => {
+    try { setItems(await api<PaymentRequest[]>("/payment-requests")); }
+    catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const amount = String(data.get("amount"));
+    const cents = Math.round(Number(amount) * 100);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents < 1 || cents > 100000000) {
+      setError("Enter an amount from $0.01 to $1,000,000.");
+      return;
+    }
+    const body = {
+      username: String(data.get("username")).trim().toLowerCase(),
+      amount_cents: cents,
+      destination_account_id: data.get("destination"),
+      memo: data.get("memo"),
+    };
+    const payload = JSON.stringify(body);
+    if (requestKey.current?.payload !== payload) requestKey.current = { id: crypto.randomUUID(), payload };
+    setBusy(true);
+    setError("");
+    try {
+      await api("/payment-requests", { ...body, id: requestKey.current.id });
+      requestKey.current = null;
+      form.reset();
+      await load();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  async function decide(id: string, decision: "paid" | "declined", source?: FormDataEntryValue | null) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/payment-requests/" + id + "/decision", { decision, source_account_id: source ?? null });
+      await load();
+      if (decision === "paid") await onRefresh();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="activity-panel" aria-labelledby="payment-requests">
+    <div className="section-heading">
+      <h2 id="payment-requests">Payment requests</h2>
+      <button className="button secondary small" onClick={() => { setError(""); void load(); }}>Refresh requests</button>
+    </div>
+    {error && <div className="error" role="alert">{error}</div>}
+    <details className="payment-action">
+      <summary>Request money</summary>
+      <form className="payment-action" onSubmit={submit}>
+        <label>Payer username<input name="username" maxLength={30} required /></label>
+        <label>Deposit to
+          <select name="destination" required>
+            {activeAccounts.map(a => <option key={a.id} value={a.id}>{a.label} · ••{a.last4}</option>)}
+          </select>
+        </label>
+        <label>Requested amount<input name="amount" inputMode="decimal" required maxLength={10} placeholder="12.34" /></label>
+        <label>Request note<input name="memo" maxLength={140} /></label>
+        <button className="button primary" disabled={busy || !activeAccounts.length}>Send request</button>
+      </form>
+    </details>
+    {items.length === 0 ? <p className="muted payment-action">No payment requests yet.</p> :
+      <ul className="payment-request-list">
+        {items.map(item => {
+          const incoming = item.payer_id === userId;
+          const sources = activeAccounts.filter(a => a.id !== item.destination_account_id);
+          return <li key={item.id}>
+            <strong>{hidden ? "••••••" : money(item.amount_cents)} {incoming ? "from you · " + item.requester_name : "requested from " + item.payer_name}</strong>
+            <p>{item.destination_label} · {item.status}{item.memo ? " · " + item.memo : ""}</p>
+            {incoming && item.status === "pending" && <form onSubmit={e => {
+              e.preventDefault();
+              void decide(item.id, "paid", new FormData(e.currentTarget).get("source"));
+            }}>
+              <label>Pay from
+                <select name="source" required defaultValue="">
+                  <option value="" disabled>Choose an account</option>
+                  {sources.map(a => <option value={a.id} key={a.id}>{a.label} · ••{a.last4}</option>)}
+                </select>
+              </label>
+              <div className="section-actions">
+                <button className="button primary small" disabled={busy || !sources.length}>Pay request</button>
+                <button type="button" className="button secondary small" disabled={busy} onClick={() => decide(item.id,"declined")}>Decline request</button>
+              </div>
+            </form>}
+          </li>;
+        })}
+      </ul>}
+  </section>;
+}
+
+export function CategoryTotals({ hidden, version }: { hidden: boolean; version: number }) {
+  const [items, setItems] = useState<Category[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api<Category[]>("/spending-categories").then((rows) => {
+      if (active) { setItems(rows); setFailed(false); }
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [version]);
+  return <details className="activity-panel payment-action">
+    <summary>Spending by category</summary>
+    {failed ? <p role="alert">Category totals are unavailable. Reopen Activity to retry.</p> :
+      <dl className="receipt-list">
+        {items.map(item => <div key={item.code}><dt>{item.label}</dt><dd>{hidden ? "••••••" : money(item.total_cents)}</dd></div>)}
+      </dl>}
+  </details>;
 }

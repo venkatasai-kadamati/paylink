@@ -6,7 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from browser_support import launch_chromium
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 from dotenv import dotenv_values
 import psycopg
@@ -18,7 +18,7 @@ C=dotenv_values(ROOT/'.env')
 from urllib.parse import urlparse
 if any(urlparse(C[k]).hostname not in ('localhost','127.0.0.1') for k in ('DATABASE_URL','ADMIN_DATABASE_URL')):
     raise SystemExit('Browser fixtures are restricted to the local teaching database.')
-created=[]; transfer_ids=[]; errors=[]; steps=[]; registered=[]; completed=False
+created=[]; transfer_ids=[]; request_ids=[]; new_saves=[]; errors=[]; steps=[]; registered=[]; completed=False
 def record(s): steps.append(s); print('PASS:',s)
 def db(query,args=()):
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
@@ -81,7 +81,21 @@ try:
     dialog=page.get_by_role('dialog')
     dialog.get_by_placeholder('e.g. siddhardth').fill('siddhardth')
     dialog.get_by_role('button',name='Find',exact=True).click()
-    dialog.get_by_role('button',name=re.compile(r'Siddhardth @siddhardth · Meridian Bank')).click()
+    recipient_choice=re.compile(r'Siddhardth @siddhardth · Meridian Bank')
+    dialog.get_by_role('button',name=recipient_choice).click()
+    if dialog.get_by_role('button',name='Save recipient',exact=True).is_visible():
+        with page.expect_response(lambda r: r.url.endswith('/api/saved-recipients') and r.request.method=='POST') as saved:
+            dialog.get_by_role('button',name='Save recipient',exact=True).click()
+        assert saved.value.ok
+        data=saved.value.request.post_data_json
+        new_saves.append((data['recipient_id'],data['account_id']))
+    dialog.get_by_role('button',name='Close dialog').click()
+    page.get_by_role('button',name='Send money',exact=True).click()
+    dialog=page.get_by_role('dialog')
+    expect(dialog.get_by_role('heading',name='Saved recipients')).to_be_visible()
+    dialog.get_by_role('button',name=recipient_choice).click()
+    expect(dialog.get_by_role('button',name='Remove saved recipient')).to_be_visible()
+    record('Saved recipient persists and can start another payment')
     dialog.get_by_role('button',name='Continue',exact=True).click()
     dialog.get_by_label('From account').select_option(str(source[0]))
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('999999')
@@ -147,11 +161,19 @@ try:
     expect(page.get_by_role('dialog')).to_contain_text(str(row[0]))
     expect(page.get_by_role('dialog').get_by_text('THE LITTLE DETAILS')).to_have_count(0)
     page.screenshot(path=str(ARTIFACTS/'06-transfer-details.png'),full_page=False)
+    receipt=page.get_by_role('dialog',name='Transfer details')
+    receipt.get_by_label('Spending category').select_option('food')
+    receipt.get_by_role('button',name='Save category').click()
+    expect(receipt.get_by_text('Category saved',exact=True)).to_be_visible()
+    assert db('SELECT category_code FROM paylink.transfer_categories WHERE transfer_id=%s',(row[0],))[0][0]=='food'
     page.get_by_role('button',name='Close dialog').click()
+    categories=page.locator('details').filter(has=page.get_by_text('Spending by category',exact=True))
+    categories.locator('summary').click()
+    expect(categories.locator('dl > div').filter(has_text='Food')).to_contain_text('$12.34')
+    record('An outgoing payment is categorized and the spending total updates')
     with page.expect_download() as download:page.get_by_role('link',name='Export CSV').click()
     text=Path(download.value.path()).read_text();assert 'Browser validation' in text
     record('Reload persistence, activity search, details, and real CSV download')
-    # Real recipient return: this caught a focus escape hidden by click-only tests.
     recipient_context=browser.new_context(viewport={'width':1440,'height':1000},timezone_id=browser_zone)
     recipient_page=recipient_context.new_page()
     recipient_page.goto('http://localhost:3000')
@@ -161,26 +183,45 @@ try:
     recipient_page.get_by_role('textbox',name='Search activity').fill(str(row[0]))
     recipient_page.locator('tbody .transaction-name').first.click()
     receipt=recipient_page.get_by_role('dialog',name='Transfer details')
+    expect(receipt.get_by_text('Completed transfer',exact=True)).to_be_visible()
+    expect(receipt.get_by_role('button',name='Return this payment')).to_have_count(0)
     assert receipt.evaluate("el=>el.matches(':modal')")
-    receipt.get_by_role('button',name='Return this payment').click()
-    expect(receipt.get_by_role('textbox',name='Reason',exact=True)).to_be_focused()
-    receipt.get_by_role('textbox',name='Reason',exact=True).fill('Keyboard return regression')
-    receipt.get_by_role('button',name='Confirm return').click()
-    expect(receipt.get_by_text('Returned transfer',exact=True)).to_be_visible()
-    compensation=db('SELECT reversing_transfer_id FROM paylink.transfer_reversals WHERE original_transfer_id=%s',(row[0],))[0][0]
-    transfer_ids.append(compensation)
-    assert db('SELECT balance_cents FROM paylink.bank_accounts WHERE id=%s',(source[0],))[0][0]==source[1]
-    assert db('SELECT balance_cents FROM paylink.bank_accounts WHERE id=%s',(recipient[0],))[0][0]==recipient[1]
-    expect(receipt.get_by_role('heading',name='Transfer details')).to_be_focused()
     for keypress in ['Tab']*5+['Shift+Tab']*5:
         recipient_page.keyboard.press(keypress)
         assert receipt.evaluate('el=>el.contains(document.activeElement)'),keypress
     recipient_page.keyboard.press('Escape')
     expect(receipt).to_have_count(0)
+    record('Completed receipt stays in history with no return action')
+
+    recipient_page.get_by_role('button',name='Accounts',exact=True).click()
+    panel=recipient_page.get_by_role('region',name='Payment requests')
+    panel.get_by_text('Request money',exact=True).click()
+    panel.get_by_label('Payer username').fill('sai')
+    panel.get_by_label('Deposit to').select_option(str(recipient[0]))
+    panel.get_by_label('Requested amount').fill('4.25')
+    memo='Browser payment request '+uuid4().hex[:8]
+    panel.get_by_label('Request note').fill(memo)
+    with recipient_page.expect_response(lambda r: r.url.endswith('/api/payment-requests') and r.request.method=='POST') as requested:
+        panel.get_by_role('button',name='Send request').click()
+    assert requested.value.ok
+    request_id=requested.value.json()['id']
+    request_ids.append(request_id)
+    expect(panel.get_by_text(memo,exact=False)).to_contain_text('pending')
+    assert db('SELECT paid_transfer_id FROM paylink.payment_requests WHERE id=%s',(request_id,))[0][0] is None
+    page.get_by_role('button',name='Accounts',exact=True).click()
+    incoming=page.locator('.payment-request-list li').filter(has_text=memo)
+    expect(incoming).to_be_visible()
+    incoming.get_by_label('Pay from').select_option(str(source[0]))
+    with page.expect_response(lambda r:r.url.endswith(f'/payment-requests/{request_id}/decision')) as paid:
+        incoming.get_by_role('button',name='Pay request').click()
+    assert paid.value.ok
+    transfer_ids.append(paid.value.json()['paid_transfer_id'])
+    expect(incoming.get_by_text(memo,exact=False)).to_contain_text('paid')
+    assert db('SELECT status,paid_transfer_id FROM paylink.payment_requests WHERE id=%s',(request_id,))[0]==('paid',UUID(transfer_ids[-1]))
+    assert db('SELECT count(*) FROM paylink.account_reconciliation WHERE difference_cents <> 0')[0][0]==0
+    page.screenshot(path=str(ARTIFACTS/'payment-request-paid.png'),full_page=False)
     recipient_context.close()
-    record('Recipient return restores balances; completion focus, Tab/Shift+Tab and Escape stay correct')
-    # The other browser changed balances; refresh this non-realtime sender view
-    # before comparing its later Balance UI with the now-returned DB fixture.
+    record('Two sessions request and pay $4.25 with one linked receipt and reconciled balances')
     page.reload()
     expect(page.get_by_role('heading',name='Hello, Sai.')).to_be_visible()
     page.get_by_role('button',name='Activity',exact=True).click()
@@ -338,6 +379,9 @@ try:
     browser.close()
 finally:
  with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+    c.execute('DELETE FROM paylink.payment_requests WHERE id=ANY(%s::uuid[])',(request_ids,))
+    for user_id,account_id in new_saves:
+        c.execute("DELETE FROM paylink.saved_recipients WHERE user_id=(SELECT id FROM paylink.users WHERE username='sai') AND recipient_id=%s AND account_id=%s",(user_id,account_id))
     for username in registered:
         starter_ids=[r[0] for r in c.execute('''SELECT a.id FROM paylink.bank_accounts a JOIN paylink.account_holders h ON h.account_id=a.id
             JOIN paylink.users u ON u.id=h.user_id WHERE u.username=%s''',(username,))]
@@ -346,6 +390,7 @@ finally:
             c.execute('DELETE FROM paylink.bank_accounts WHERE id=%s',(starter_id,))
         c.execute('DELETE FROM paylink.users WHERE username=%s',(username,))
     for id in transfer_ids:
+        c.execute('DELETE FROM paylink.transfer_categories WHERE transfer_id=%s',(id,))
         c.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id=%s OR reversing_transfer_id=%s',(id,id))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id=%s',(id,))
         r=c.execute('DELETE FROM paylink.transfers WHERE id=%s RETURNING source_account_id,destination_account_id,amount_cents',(id,)).fetchone()

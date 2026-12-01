@@ -1323,40 +1323,30 @@ tbody tr:last-child td {
   margin: 0;
   font-weight: 500;
 }
-.return-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 16px;
-  color: #a1323d;
-  border: 1px solid #e6c6ca;
-  border-radius: 8px;
-  font-size: 15px;
+.payment-action {
+  margin-block: 12px;
 }
-.return-trigger:hover {
-  background: #fff2f3;
+.payment-action summary {
+  cursor: pointer;
+  font-weight: 600;
 }
-.return-form {
-  padding: 20px;
-  margin-top: 20px;
-  border: 1px solid #e6c6ca;
-  border-radius: 10px;
-  background: #fff7f8;
+.payment-action form, form.payment-action {
+  display: grid;
+  gap: 10px;
 }
-.return-form p {
-  margin-top: 10px;
-  font-size: 14px;
-  color: var(--muted);
+.payment-request-list {
+  list-style: none;
+  padding: 0;
 }
-.return-form .section-actions {
-  margin-top: 16px;
+.payment-request-list > li {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
 }
-.return-form input {
-  margin-top: 8px;
+.payment-request-list p {
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
 }
+
 .account-detail-hero {
   display: flex;
   flex-direction: column;

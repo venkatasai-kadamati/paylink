@@ -36,7 +36,9 @@ const InsightDashboard = dynamic(() => import("./insights"), {
 });
 import {
   AccountDetails,
+  CategoryTotals,
   InvitationCenter,
+  PaymentRequests,
   TransferReceipt,
   type Invitation,
 } from "./product";
@@ -283,6 +285,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
     [startDate, setStartDate] = useState(""),
     [endDate, setEndDate] = useState("");
   const [receiptBusy, setReceiptBusy] = useState(false);
+  const [categoryVersion, setCategoryVersion] = useState(0);
   const [sessionError, setSessionError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
@@ -1020,11 +1023,10 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                 </section>
               )}
               {tab === "Accounts" && (
-                <InvitationCenter
-                  items={invitations}
-                  userId={user.id}
-                  onRefresh={refresh}
-                />
+                <>
+                  <InvitationCenter items={invitations} userId={user.id} onRefresh={refresh} />
+                  <PaymentRequests accounts={accounts} userId={user.id} hidden={hidden} onRefresh={refresh} />
+                </>
               )}
               {tab === "Overview" &&
                 invitations.some(
@@ -1042,6 +1044,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                     <ArrowRight size={18} />
                   </button>
                 )}
+              {tab === "Activity" && <CategoryTotals hidden={hidden} version={categoryVersion} />}
               {(tab === "Overview" || tab === "Activity") && (
                 <section className="activity-panel">
                   <div className="section-heading">
@@ -1363,10 +1366,9 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
           <TransferReceipt
             key={detail.id}
             transfer={detail}
-            accounts={accounts}
             hidden={hidden}
-            onUpdated={refresh}
             onPendingChange={setReceiptBusy}
+            onCategorySaved={() => setCategoryVersion(v => v + 1)}
           />
         </Modal>
       )}
@@ -1420,6 +1422,8 @@ function TransferModal({
       id: string;
       created_at?: string;
     } | null>(null);
+  const [savedRecipients, setSavedRecipients] = useState<Recipient[]>([]);
+  const [savingRecipient, setSavingRecipient] = useState(false);
   const key = useRef<string>("");
   const sending = useRef(false);
   const searchVersion = useRef(0);
@@ -1431,6 +1435,32 @@ function TransferModal({
   const stages =
     mode === "send" ? ["Recipient", "Amount", "Review"] : ["Details", "Review"];
   const currentStage = mode === "send" ? step - 1 : step === 3 ? 1 : 0;
+  useEffect(() => {
+    if (mode !== "send") return;
+    const controller = new AbortController();
+    api<Recipient[]>("/saved-recipients", { signal: controller.signal }).then(setSavedRecipients)
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Saved recipients are unavailable. You can still search.");
+      });
+    return () => controller.abort();
+  }, [mode]);
+  const isSelected = (item: Recipient) => item.id === recipient?.id && item.account_id === recipient?.account_id;
+  const isSaved = savedRecipients.some(isSelected);
+  async function saveSelection() {
+    if (!recipient) return;
+    setSavingRecipient(true);
+    setError("");
+    try {
+      if (isSaved) {
+        await api("/saved-recipients/" + recipient.id + "/" + recipient.account_id, { method: "DELETE" });
+        setSavedRecipients(items => items.filter(item => !isSelected(item)));
+      } else {
+        await api("/saved-recipients", post({ recipient_id: recipient.id, account_id: recipient.account_id }));
+        setSavedRecipients(items => [...items, recipient]);
+      }
+    } catch (e) { setError((e as Error).message); }
+    finally { setSavingRecipient(false); }
+  }
   async function search(e: FormEvent) {
     e.preventDefault();
     const version = ++searchVersion.current;
@@ -1590,15 +1620,16 @@ function TransferModal({
               No active recipient found. Use an exact username, email, or phone.
             </div>
           )}
+          {!q.trim() && savedRecipients.length > 0 && <h3>Saved recipients</h3>}
           <div className="recipient-list">
-            {results.map((r) => (
+            {(q.trim() ? results : savedRecipients).map((r) => (
               <button
-                key={r.account_id}
+                key={r.id + r.account_id}
                 className={
-                  recipient?.account_id === r.account_id ? "chosen" : ""
+                  isSelected(r) ? "chosen" : ""
                 }
                 onClick={() => setRecipient(r)}
-                aria-pressed={recipient?.account_id === r.account_id}
+                aria-pressed={isSelected(r)}
               >
                 <span className="avatar">{initials(r.full_name)}</span>
                 <div>
@@ -1613,7 +1644,7 @@ function TransferModal({
                     )}
                   </span>
                 </div>
-                {recipient?.account_id === r.account_id ? (
+                {isSelected(r) ? (
                   <Check size={18} />
                 ) : (
                   <ChevronRight size={17} />
@@ -1621,6 +1652,10 @@ function TransferModal({
               </button>
             ))}
           </div>
+          {recipient && <button type="button" className="button secondary small"
+            disabled={savingRecipient} onClick={saveSelection}>
+              {isSaved ? "Remove saved recipient" : "Save recipient"}
+            </button>}
           <button
             className="button primary full"
             disabled={!recipient}
