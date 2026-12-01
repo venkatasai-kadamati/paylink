@@ -2244,13 +2244,13 @@ form.payment-action label,
 
 /* The overview uses the existing seven-day workspace projection, not a
    decorative trend. Zero values have zero-height bars, including when masked. */
-.overview-chart { margin: 0 0 20px; min-width: 0; }
+.overview-chart { margin: 0 0 12px; min-width: 0; }
 .overview-chart figcaption {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -2265,7 +2265,7 @@ form.payment-action label,
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 138px;
+  height: 74px;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -2275,7 +2275,7 @@ form.payment-action label,
   display: grid;
   gap: 8px;
   min-width: 0;
-  background: repeating-linear-gradient(to top, transparent 0, transparent 43px, var(--line) 43px, var(--line) 44px);
+  background: repeating-linear-gradient(to top, transparent 0, transparent 23px, var(--line) 23px, var(--line) 24px);
 }
 .overview-chart-day { min-width: 0; text-align: center; }
 .overview-chart-pair {
@@ -2283,7 +2283,7 @@ form.payment-action label,
   align-items: end;
   justify-content: center;
   gap: 3px;
-  height: 136px;
+  height: 72px;
 }
 .overview-chart-pair i {
   display: block;
@@ -2318,6 +2318,37 @@ form.payment-action label,
 .overview-chart-legend > span { display: flex; align-items: center; gap: 6px; }
 .overview-chart-legend i { width: 8px; height: 8px; border-radius: 2px; }
 .overview-chart > p { margin-top: 8px; color: var(--muted); font-size: 12px; }
+
+/* Keep account access and a real transaction in the first desktop viewport.
+   Phones prioritize balances/accounts; the full chart remains in Insights. */
+.flow-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+.flow-card > .section-heading,
+.flow-card > p,
+.flow-card > .quick-actions { grid-column: 1 / -1; }
+.flow-card .flow-stat { padding: 8px 0; }
+.flow-card .flow-stat + .flow-stat { border-top: 0; border-left: 1px solid var(--line); padding-left: 16px; }
+.flow-card .flow-icon,
+.flow-card .flow-period { display: none; }
+.flow-stat > div:not(.flow-bars) { flex-direction: column; align-items: flex-start; }
+.flow-card .quick-actions { margin-top: 12px; padding-top: 8px; gap: 0; }
+@media (min-width: 1260px) {
+  .total-balance-card { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); column-gap: 24px; align-content: start; }
+  .total-balance-card > .card-eyebrow,
+  .total-balance-card > .balance-card-bottom { grid-column: 1 / -1; }
+  .total-balance-card > .card-eyebrow { margin-bottom: 16px; }
+  .balance-headline { align-self: center; min-width: 0; }
+  .hero-balance { margin-top: 0; font-size: clamp(30px, 2.5vw, 42px); }
+  .total-balance-card > .overview-chart { align-self: center; }
+}
+@media (max-width: 760px) {
+  .overview-chart { display: none; }
+  .flow-card .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .flow-card .quick-actions > button { align-items: flex-start; }
+}
 
 /* Focus changes the control's own fill, never its outline or surrounding text.
    Keep this after component/hover rules and above the forced-colors fallback. */

@@ -776,12 +776,14 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                       </button>
                       <span className="currency-label">USD</span>
                     </div>
-                    <strong className="hero-balance">
-                      {hidden ? "••••••" : money(balance)}
-                    </strong>
-                    <span className="balance-caption">
-                      Across {accounts.length} personal & joint accounts
-                    </span>
+                    <div className="balance-headline">
+                      <strong className="hero-balance">
+                        {hidden ? "••••••" : money(balance)}
+                      </strong>
+                      <span className="balance-caption">
+                        Across {accounts.length} personal & joint accounts
+                      </span>
+                    </div>
                     <OverviewChart daily={insights?.weekly ?? []} hidden={hidden} />
                     <div className="balance-card-bottom">
                       <span>
