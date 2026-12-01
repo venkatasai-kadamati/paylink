@@ -1,8 +1,8 @@
-# PayLink validation evidence
+# PayLink midterm validation evidence
 
-Current evidence was collected on this Apple Silicon Mac on October 25, 2026 (America/Chicago). The earlier Linux run is historical and has been replaced by Mac results and live hosted acceptance. All application screenshots are real Chromium captures. The public app is <https://paylink-radiant690s-projects.vercel.app>, backed by Render and Supabase project wktoypofpksgbjwtadrn in primary-org.
+This evidence covers the October 25, 2026 (America/Chicago) midterm release, not the current implementation. The Apple Silicon Mac and hosted acceptance runs superseded an earlier Linux run. All application screenshots are real Chromium captures. The public app is <https://paylink-radiant690s-projects.vercel.app>, backed by Render and Supabase project wktoypofpksgbjwtadrn in primary-org.
 
-## Current checks
+## Midterm checks
 
 | Check | Result | Evidence |
 |---|---|---|
