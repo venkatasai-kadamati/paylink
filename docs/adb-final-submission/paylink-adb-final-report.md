@@ -10,6 +10,8 @@ PayLink lets users open simulated bank accounts, share an account, save recipien
 
 Next.js runs on Vercel, FastAPI on Render, and PostgreSQL on Supabase. The browser sends requests to the application, not to the database. The backend verifies the signed-in user before it reads or changes that user's data.
 
+[Open the PayLink website](https://paylink-radiant690s-projects.vercel.app/).
+
 ## 2. Database design
 
 The private database schema contains 12 tables. Users, banks, accounts, holders, and invitations describe profiles and account access. Transfers and postings record money movement. Saved recipients, payment requests, spending categories, transfer categories, and monthly budgets support the day-to-day payment workflows.
@@ -32,7 +34,7 @@ The payment routine locks the request, verifies the payer and funds, and commits
 
 ## 4. Dataset, queries, and indexes
 
-The hosted teaching data is synthetic. A verified pre-release snapshot contained 11 users, 14 accounts, 15 transfers, and 30 postings. The dataset-size query reports current counts rather than assuming that demo activity stays fixed. The reconciliation query found no mismatched balances in that snapshot.
+The hosted teaching data is synthetic. A verified snapshot contained 99 rows, including 11 users, 14 accounts, 15 transfers, and 30 postings. The dataset-size query reports current counts rather than assuming that demo activity stays fixed. The reconciliation query found no mismatched balances in that snapshot.
 
 The request inbox filters by requester or payer. Transfer history combines transfers from and to the user's accounts. The monthly report groups tagged outgoing payments, joins category limits, and retains categories with no spending. Reconciliation compares each stored balance with its opening balance plus signed postings.
 

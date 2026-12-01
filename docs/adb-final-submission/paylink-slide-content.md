@@ -16,7 +16,7 @@ Use the text below on the slides. Speaker explanations and SQL walkthroughs are 
 
 **Visual:** [Core banking diagram](paylink-chen-er-diagram.png)
 
-## 3. Payment and spending workflows — Chen ER diagram
+## 3. Payments and spending — Chen ER
 
 - A saved recipient must be linked to the destination account.
 - A paid request links to one transfer.

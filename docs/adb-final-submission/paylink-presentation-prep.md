@@ -16,7 +16,7 @@
 
 **Likely question:** Does a historical return delete the original? No. It is a separate transfer with its own postings that points back to the original. Each transfer can be linked to at most one other transfer in each of the two return roles.
 
-## 03 | Payment and spending workflows — Chen ER diagram
+## 03 | Payments and spending — Chen ER
 
 **What to say:** User, BankAccount, and Transfer are the same entities as on the core diagram. A saved recipient points to AccountHolder, not merely a username, so its destination must be a real holder-account pair. A request identifies the requester, payer, and destination. Before payment, it has no receipt; if paid, it points to one transfer. A payment receipt cannot satisfy two requests.
 
