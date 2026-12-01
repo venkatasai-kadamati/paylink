@@ -3,8 +3,8 @@
   --paper: #f5f7f2;
   --surface: #ffffff;
   --ink: #1d291f;
-  --muted: #626d60;
-  --line: #e5eae0;
+  --muted: #555f52;
+  --line: #dde4d6;
   --accent: #42652c;
   --accent-deep: #2d4c23;
   --tint: #eef5e7;
@@ -284,7 +284,7 @@ select {
   min-height: var(--field-height);
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-bottom-color: var(--field-border);
+  border-color: var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-surface);
   color: var(--ink);
@@ -298,7 +298,7 @@ input::placeholder {
 }
 input:hover,
 select:hover {
-  border-bottom-color: #67765c;
+  border-color: #4f5c49;
 }
 .optional {
   margin-left: 4px;
@@ -618,7 +618,7 @@ fieldset.pending-fields {
   align-items: center;
   gap: 12px;
   border: 1px solid var(--line);
-  border-bottom-color: var(--field-border);
+  border-color: var(--field-border);
   border-radius: var(--radius-control);
   background: var(--field-surface);
   padding: 4px 16px;
@@ -990,3 +990,49 @@ html:root .button.primary:focus-visible * { background: transparent; }
 .amount-input { border: 1px solid var(--field-border); border-radius: 10px; background: #ffffff; }
 .amount-input > span { color: #4f5c49; }
 select { text-overflow: ellipsis; white-space: nowrap; padding-right: 40px; }
+
+/* Motion and edge system: one easing, one duration scale, one border weight. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+}
+:where(button, a, summary, input, select, textarea, [role="tab"]) {
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+.button:active:not(:disabled) { transform: translateY(1px); }
+.modal-backdrop[open] { animation: pl-fade var(--dur-base) ease-out; }
+.modal-backdrop[open] > .modal { animation: pl-rise 240ms var(--ease-out); }
+.paybot-panel[open] { animation: pl-slide 260ms var(--ease-out); }
+.paybot-panel[open]::backdrop { animation: pl-fade var(--dur-base) ease-out; }
+@keyframes pl-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pl-rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pl-slide {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop[open], .modal-backdrop[open] > .modal,
+  .paybot-panel[open], .paybot-panel[open]::backdrop { animation: none !important; }
+  .button:active:not(:disabled) { transform: none; }
+}
+
+/* Disabled controls stay legible: solid muted fill instead of fading the text. */
+button:disabled,
+button[aria-disabled="true"] { opacity: 1; }
+.button.primary:disabled,
+.button.primary[aria-disabled="true"] {
+  background: #e4e9df;
+  border-color: #e4e9df;
+  color: #4f5c49;
+}
+.button:not(.primary):disabled,
+.button:not(.primary)[aria-disabled="true"] { color: #6a7565; }
