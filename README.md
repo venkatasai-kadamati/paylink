@@ -6,6 +6,11 @@ A simulated peer-to-peer banking application for **CS 5600 Advanced Database Sys
 
 Start on macOS with [the local setup guide](docs/local-macos.md). For a new ChatGPT Desktop session, use [the handoff notes](docs/HANDOFF.md).
 
+## Final ADB materials
+
+- [Final report](docs/adb-final-submission/paylink-adb-final-report.pdf) · [Editable Chen diagram](docs/adb-final-submission/paylink-chen-er-diagram.excalidraw)
+- [Slide copy](docs/adb-final-submission/paylink-slide-content.md) · [Presentation preparation and SQL walkthrough](docs/adb-final-submission/paylink-presentation-preparation.pdf)
+
 ## Midterm materials
 
 Use [the current migrations](database/migrations) for the final ER diagram. The midterm report documents the earlier five-table model.
