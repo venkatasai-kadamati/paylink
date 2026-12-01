@@ -36,9 +36,9 @@
 
 ## 05 | Dataset
 
-**What to say:** The demo uses synthetic users, banks, accounts, and payments, including a joint account and a historical return. A verified hosted snapshot had 99 rows in 12 tables: 11 users, 14 accounts, 15 transfers, and 30 postings. The counts change as demo users create activity, so run Query 1 before presenting.
+**What to say:** The demo uses synthetic users, accounts, and payments, including a joint account and a historical return. A verified hosted snapshot had 49,863 rows across 12 tables: 1,511 users, 1,814 accounts, 10,967 transfers, and 21,934 postings. The counts change as demo users create activity, so run Query 1 before presenting.
 
-**What it proves:** The 30 postings match two postings for each of the 15 transfers. Query 10 is the stronger check: it found zero mismatched balances in the snapshot. This teaching dataset is not big enough to prove an index speedup.
+**What it proves:** The 21,934 postings match two postings for each of the 10,967 transfers. Query 10 is the stronger check: it found zero mismatched balances in the snapshot. These counts alone do not establish an index speedup.
 
 **Likely question:** What did you use to check indexes? A separate local dataset added 20,000 synthetic transfers and 20,000-plus requests in a transaction that was rolled back. That let PostgreSQL show its chosen access paths without altering the hosted demo.
 

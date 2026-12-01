@@ -28,8 +28,8 @@ Use the text below on the slides. Speaker explanations and SQL walkthroughs are 
 ## 5. Dataset
 
 - Synthetic accounts and payments; no real money.
-- Hosted snapshot: 99 rows in 12 tables.
-- Key counts: 11 users, 14 accounts, 15 transfers, 30 postings.
+- Hosted snapshot: 49,863 rows across 12 tables.
+- Key counts: 1,511 users, 1,814 accounts, 10,967 transfers, 21,934 postings.
 - Reconciliation found no balance mismatches in that snapshot.
 
 ## 6. Queries worth showing

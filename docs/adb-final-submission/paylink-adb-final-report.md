@@ -32,7 +32,7 @@ The payment routine locks the request, verifies the payer and funds, and commits
 
 ## 4. Dataset, queries, and indexes
 
-The hosted teaching data is synthetic. A verified snapshot contained 99 rows, including 11 users, 14 accounts, 15 transfers, and 30 postings. The dataset-size query reports current counts rather than assuming that demo activity stays fixed. The reconciliation query found no mismatched balances in that snapshot.
+The hosted teaching data is synthetic. A verified snapshot contained 49,863 rows across 12 tables, including 1,511 users, 1,814 accounts, 10,967 transfers, and 21,934 postings. The dataset-size query reports current counts rather than assuming that demo activity stays fixed. The reconciliation query found no mismatched balances in that snapshot.
 
 The request inbox filters by requester or payer. Transfer history combines transfers from and to the user's accounts. The monthly report groups tagged outgoing payments, joins category limits, and retains categories with no spending. Reconciliation compares each stored balance with its opening balance plus signed postings.
 
