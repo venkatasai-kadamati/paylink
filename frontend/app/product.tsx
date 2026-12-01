@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "./select";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -393,10 +394,9 @@ export function TransferReceipt({
         <form className="payment-action" onSubmit={saveCategory}>
           <label>
             Spending category
-            <select value={category} disabled={busy} onChange={(e) => { setCategory(e.target.value); setSaved(false); }}>
-              <option value="">Uncategorized</option>
-              {categories.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
-            </select>
+            <Select label="Spending category" value={category} disabled={busy}
+              onValueChange={(next) => { setCategory(next); setSaved(false); }}
+              options={[{ value: "", label: "Uncategorized" }, ...categories.map((option) => ({ value: option.code, label: option.label }))]} />
           </label>
           <button className="button secondary" disabled={busy || category === (ledger?.category_code ?? "")}>Save category</button>
           {saved && <span className="muted" role="status">Category saved</span>}
@@ -572,9 +572,9 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
       <form className="payment-action" onSubmit={submit}>
         <label>Payer username<input name="username" maxLength={30} required /></label>
         <label>Deposit to
-          <select name="destination" required>
-            {activeAccounts.map(a => <option key={a.id} value={a.id}>{a.label} · ••{a.last4}</option>)}
-          </select>
+          <Select label="Deposit to" name="destination" required options={activeAccounts.map(a => ({
+            value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}`,
+          }))} />
         </label>
         <label>Requested amount<input name="amount" inputMode="decimal" required maxLength={10} placeholder="12.34" /></label>
         <label>Request note<input name="memo" maxLength={140} /></label>
@@ -594,10 +594,8 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
               void decide(item.id, "paid", new FormData(e.currentTarget).get("source"));
             }}>
               <label>Pay from
-                <select name="source" required defaultValue="">
-                  <option value="" disabled>Choose an account</option>
-                  {sources.map(a => <option value={a.id} key={a.id}>{a.label} · ••{a.last4}</option>)}
-                </select>
+                <Select label="Pay from" name="source" required placeholder="Choose an account"
+                  options={sources.map(a => ({ value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}` }))} />
               </label>
               <div className="section-actions">
                 <button className="button primary small" disabled={busy || !sources.length}>Pay request</button>
@@ -716,11 +714,9 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
           void changeBudget(cents);
         }}>
           <label>Budget category
-            <select value={selected} disabled={busy} onChange={e => {
-              setSelected(e.target.value); setAmount(""); setError(""); setStatus("");
-            }}>
-              {data.categories.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
-            </select>
+            <Select label="Budget category" value={selected} disabled={busy} onValueChange={next => {
+              setSelected(next); setAmount(""); setError(""); setStatus("");
+            }} options={data.categories.map(item => ({ value: item.code, label: item.label }))} />
           </label>
           <label>Budget limit (USD)
             <input value={amount} onChange={e => setAmount(e.target.value)}

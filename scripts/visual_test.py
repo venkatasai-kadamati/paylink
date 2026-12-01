@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright, expect
+from browser_support import choose_option
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "frontend/tests/visual"
@@ -249,7 +250,7 @@ def main():
                     capture(page, tab.lower(), width)
                     if tab == "Accounts":
                         request_form = page.locator(".payment-request-list form")
-                        source_box = request_form.locator("select").bounding_box()
+                        source_box = request_form.get_by_role("combobox", name="Pay from").bounding_box()
                         action_box = request_form.locator(".section-actions").bounding_box()
                         check(source_box is not None and action_box is not None and
                               action_box["y"] - source_box["y"] - source_box["height"] >= 12,
@@ -276,7 +277,7 @@ def main():
                         categories.locator(":scope > summary").click()
                     if tab == "Activity":
                         page.locator(".activity-filter-disclosure summary").click()
-                        page.get_by_label("Filter by account").select_option(WORKSPACE["accounts"][0]["id"])
+                        choose_option(page.get_by_role("combobox", name="Filter by account"), WORKSPACE["accounts"][0]["id"])
                         expect(page.locator(".activity-filter-disclosure summary")).to_contain_text("1 applied")
                         capture(page, "activity-filter", width)
                     if tab == "Insights":
@@ -286,13 +287,13 @@ def main():
                             chart = page.locator(".cashflow-chart")
                             check(chart.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), f"Insights-{width}-{days}: period clipped")
                             check(page.locator("button.cashflow-day").count() == 0, "Undersized chart targets restored")
-                            explorer = page.locator(".cashflow-explorer select")
+                            explorer = page.get_by_role("combobox", name="Explore a day")
                             check(explorer.bounding_box()["height"] >= 44, "Day explorer target smaller than 44px")
                             zero = page.locator('.cashflow-pair i[style*="height: 0px"]')
                             check(all(b.bounding_box()["height"] == 0 for b in zero.all()), "Zero day has positive mark")
                             if days != 30:
                                 capture(page, f"insights-{days}d", width)
-                        page.locator(".cashflow-explorer select").select_option("2026-11-20")
+                        choose_option(page.get_by_role("combobox", name="Explore a day"), "2026-11-20")
                         expect(page.locator(".cashflow-selection")).to_contain_text("$125.00")
                         capture(page, "insights-selected", width)
                 nav(page, "Accounts")
@@ -317,7 +318,7 @@ def main():
                 send.locator(".recipient-list button").first.click()
                 capture(page, "dialog-send-recipient", width)
                 send.get_by_role("button", name="Continue", exact=True).click()
-                send.get_by_label("From account").select_option(WORKSPACE["accounts"][1]["id"])
+                choose_option(send.get_by_role("combobox", name="From account"), WORKSPACE["accounts"][1]["id"])
                 send.get_by_label("Amount", exact=True).fill("12.34")
                 send.get_by_label("Note", exact=False).fill("Declared visual fixture — no payment will be sent")
                 capture(page, "dialog-send-details", width)
