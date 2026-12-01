@@ -2391,10 +2391,10 @@ form.payment-action label,
 }
 input:focus-visible::placeholder,
 textarea:focus-visible::placeholder {
-  color: #dce8d5;
+  color: #4f5c49;
 }
 input[type="date"]:focus-visible::-webkit-calendar-picker-indicator {
-  filter: invert(1);
+  filter: none;
 }
 @media (forced-colors: active) {
   :root :is(button, a, summary, input, select, textarea, [tabindex="0"]):focus-visible,
