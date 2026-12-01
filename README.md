@@ -1,8 +1,8 @@
 # PayLink
 
-A simulated peer-to-peer banking application for **CS 5600 Advanced Database Systems, Fall 2026**. Next.js + TypeScript frontend, FastAPI backend, and an eight-table PostgreSQL schema hosted on Supabase. No real banks or funds.
+A simulated peer-to-peer banking application for **CS 5600 Advanced Database Systems, Fall 2026**. Next.js + TypeScript frontend, FastAPI backend, and a twelve-table PostgreSQL schema hosted on Supabase. No real banks or funds.
 
-**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. The [live Explore notebook](https://supabase.com/dashboard/project/wktoypofpksgbjwtadrn/explorer/notebook/1a7ac5bb-c51f-40be-a0fc-a0f8bb3e3fc6) contains eight coursework queries, from filtering and joins to receipts and reconciliation. Render's free service may need to wake before recording.
+**Live app:** <https://paylink-radiant690s-projects.vercel.app> — Next.js on Vercel, FastAPI on Render, and private PostgreSQL on Supabase primary-org/paylink. The [live Explore notebook](https://supabase.com/dashboard/project/wktoypofpksgbjwtadrn/explorer/notebook/50bcfa0b-44f5-4903-b231-ed3e7b44553f) contains eleven coursework queries with Markdown explanations, runnable SQL, and captured output. The [submission SQL](docs/adb-final-submission/paylink-queries.sql) mirrors the notebook. Render's free service may need to wake before recording.
 
 Start on macOS with [the local setup guide](docs/local-macos.md). For a new ChatGPT Desktop session, use [the handoff notes](docs/HANDOFF.md).
 
@@ -38,7 +38,7 @@ cd paylink
 
 Browser → Next.js same-origin `/api/*` proxy → FastAPI → dedicated `paylink_api` PostgreSQL login → private `paylink` schema. The database transaction function owns all transfer balance updates. The browser never holds a database connection or privileged key. Authentication uses Argon2id and signed, HttpOnly, SameSite cookies; HTTPS cookies are enabled for deployment. Supabase is the PostgreSQL host, not the authentication implementation; this deliberately follows the project proposal.
 
-The eight base tables are `users`, `banks`, `bank_accounts`, `account_holders`, `account_invitations`, `transfers`, `transfer_postings`, and `transfer_reversals`. The `account_reconciliation` view compares stored balances to opening balances plus postings. Amounts use integer USD cents; the UI sends integers, and the backend rejects fractional cents. Transfers up to $1,000,000 and bounded balances prevent unsafe JSON integer conversion. Joint-account totals are deduplicated by account; do not sum account balances after joining owners.
+The schema has twelve tables. The core tables cover users, banks, accounts, owners, invitations, transfers, and postings. Saved recipients, payment requests, spending categories, and transfer categories support the new workflows. `transfer_reversals` preserves historical receipt links. The `account_reconciliation` view compares stored balances to opening balances plus postings. Amounts use integer USD cents; the UI sends integers, and the backend rejects fractional cents. Transfers up to $1,000,000 and bounded balances prevent unsafe JSON integer conversion. Joint-account totals are deduplicated by account; do not sum account balances after joining owners.
 
 ## Verification
 
@@ -48,4 +48,4 @@ The Mac integration suite runs against a real database and covers atomicity, ins
 
 See the report for known limitations and the AI-assistance disclosure draft. Team contribution assignments are proposed ownership, not a claim about work independently performed by either teammate.
 
-On Accounts, one user sends a joint-owner invitation and the other accepts it from their Accounts page. The resulting holder can spend from the same balance. Activity receipts show both postings. A recipient can return the full payment, which creates a compensating transfer linked to the original receipt.
+On Accounts, one user sends a joint-owner invitation and the other accepts it from their Accounts page. The resulting holder can spend from the same balance. In Send money, save a recipient for later. In Accounts, create, pay, or decline a payment request. Paying links one transfer to the request. In Activity, categorize outgoing payments and review the category totals. Completed receipts display both postings and stay in history.

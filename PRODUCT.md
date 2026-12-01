@@ -25,8 +25,8 @@ of the implementation or a walkthrough to operate it.
    A lost response must recover with the same payment key, not a second debit.
 4. Link a simulated account, invite a joint owner and accept/decline a request
    within Accounts. There is no separate Invitations page to restore.
-5. Search/filter Activity, inspect ledger-backed receipts, export CSV and return
-   an eligible payment through the existing confirmed reversal flow.
+5. Search/filter Activity, inspect ledger-backed receipts, categorize outgoing payments, and export CSV.
+   Save recipients in the Send money flow. In Accounts, request money or pay or decline an incoming request.
 6. Understand actual external money in/out, compare periods/accounts in Insights,
    explore a day, open its Activity, inspect accessible daily amounts and export.
 7. Ask read-only PayBot about one's own account activity. Never imply that it can
@@ -38,7 +38,7 @@ The implemented product has **one application URL, `/`**, not separate page URLs
 for each tab. Signed-out states are Sign in and Create account. Signed-in
 navigation is Overview, Activity, Accounts, Balance and Insights. Modal/panel
 states include PayBot, recipient/details/review/confirmation recovery/success,
-receipt/return, account details, account linking and joint ownership decisions.
+receipts, account details, account linking and joint ownership decisions.
 
 Every core journey needs pending, empty, error and success handling as applicable.
 Review zero/one/many accounts and transfers, long names/notes, large amounts,
@@ -53,8 +53,7 @@ temporary API failures. Do not confuse zero activity with a failed data request.
   One authenticated `/api/workspace` bootstrap verifies data through the API.
 - Same-origin session reads/logout in Next; other `/api/*` calls use the existing
   backend rewrite. FastAPI and PostgreSQL enforce account access and payments.
-- Existing eight-table schema, transaction postings, invitation decisions and
-  transfer reversals are behavioral contracts, not decorative demo features.
+- Twelve application tables cover accounts, ownership, posted transfers, saved recipients, payment requests, and spending categories. The historical reversal table preserves existing receipt links.
 - Dynamic Insights loading and the current abort/session-generation protection
   remain intact. A styling change must not add startup API calls or auth delays.
 
