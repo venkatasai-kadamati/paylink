@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { cleanText, hasHiddenCharacters, MESSAGES, parseAmountCents, usernameProblem } from "./validation";
 import {
   ArrowRight,
   Check,
@@ -522,17 +523,20 @@ export function PaymentRequests({ accounts, userId, hidden, onRefresh }: {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
-    const amount = String(data.get("amount"));
-    const cents = Math.round(Number(amount) * 100);
-    if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents < 1 || cents > 100000000) {
-      setError("Enter an amount from $0.01 to $1,000,000.");
+    const username = String(data.get("username") || "").trim().toLowerCase();
+    const cents = parseAmountCents(String(data.get("amount") || ""));
+    const memo = String(data.get("memo") || "");
+    const problem = usernameProblem(username) || (cents === null ? MESSAGES.amount : "") ||
+      (hasHiddenCharacters(memo) ? MESSAGES.hidden : "");
+    if (problem || cents === null) {
+      setError(problem);
       return;
     }
     const body = {
-      username: String(data.get("username")).trim().toLowerCase(),
+      username,
       amount_cents: cents,
       destination_account_id: data.get("destination"),
-      memo: data.get("memo"),
+      memo: cleanText(memo),
     };
     const payload = JSON.stringify(body);
     if (requestKey.current?.payload !== payload) requestKey.current = { id: crypto.randomUUID(), payload };
@@ -708,9 +712,9 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
         <form onSubmit={e => {
           e.preventDefault();
           if (busy) return;
-          const cents = Math.round(Number(amount) * 100);
-          if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents < 1 || cents > 100000000) {
-            setError("Enter a budget from $0.01 to $1,000,000.");
+          const cents = parseAmountCents(amount);
+          if (cents === null) {
+            setError("Enter a budget between $0.01 and $1,000,000, with at most two decimal places.");
             return;
           }
           void changeBudget(cents);

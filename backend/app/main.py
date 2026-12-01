@@ -6,6 +6,8 @@ from uuid import UUID
 import csv
 import io
 import os
+import re
+import unicodedata
 import time
 from collections import defaultdict, deque
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -15,7 +17,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from psycopg import errors
 from psycopg.rows import dict_row
@@ -80,35 +83,77 @@ def rate_limit(request: Request):
         raise HTTPException(429, 'Too many attempts. Try again in a minute.')
     q.append(now)
 
+USERNAME_RE = re.compile(r'^[a-z][a-z0-9_]{2,29}$')
+EMAIL_RE = re.compile(r"^(?=.{6,254}$)(?=.{1,64}@)[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+                      r"@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+NAME_SHAPE_RE = re.compile(r"^a[am]*(?:(?:[ '’-]|\. ?)a[am]*)*\.?$")
+
+def clean_text(value):
+    if not isinstance(value, str): return value
+    if any(unicodedata.category(ch) in ('Cc', 'Cs') for ch in value):
+        raise ValueError('Remove line breaks and hidden characters')
+    return re.sub(r'\s+', ' ', value).strip()
+
+def lower_trim(value):
+    return value.strip().lower() if isinstance(value, str) else value
+
+def valid_name(value: str) -> bool:
+    shape = ''.join('a' if unicodedata.category(ch).startswith('L') else
+                    'm' if unicodedata.category(ch).startswith('M') else ch for ch in value)
+    return bool(NAME_SHAPE_RE.match(shape))
+
 class Login(BaseModel):
     username: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+    @field_validator('username', mode='before')
+    @classmethod
+    def normalize_login(cls, v): return lower_trim(v)
 
 class DemoLogin(BaseModel):
     username: Literal['sai', 'siddhardth']
 
 class Register(BaseModel):
-    username: str = Field(pattern=r'^[a-z][a-z0-9_]{2,29}$')
-    email: str = Field(max_length=254, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+    username: str = Field(pattern=USERNAME_RE.pattern)
+    email: str = Field(max_length=254)
     phone: str | None = Field(default=None, pattern=r'^\+[1-9][0-9]{7,14}$')
-    full_name: str = Field(min_length=1, max_length=80)
+    full_name: str = Field(min_length=2, max_length=80)
     password: str = Field(min_length=10, max_length=128)
+    @field_validator('username', 'email', mode='before')
+    @classmethod
+    def normalize_identity(cls, v): return lower_trim(v)
     @field_validator('email')
     @classmethod
-    def normalize_email(cls, v): return v.lower().strip()
+    def check_email(cls, v):
+        if not EMAIL_RE.match(v): raise ValueError('Enter a valid email address, like name@example.com')
+        return v
+    @field_validator('full_name', mode='before')
+    @classmethod
+    def clean_name(cls, v): return clean_text(v)
     @field_validator('full_name')
     @classmethod
-    def clean_name(cls, v):
-        if not v.strip(): raise ValueError('Name cannot be empty')
-        return v.strip()
+    def check_name(cls, v):
+        if not valid_name(v): raise ValueError('Use letters, spaces, hyphens, apostrophes, or periods in your name')
+        return v
+    @field_validator('password')
+    @classmethod
+    def check_password(cls, v):
+        if not any(ch.isalpha() for ch in v) or not any(ch.isdigit() for ch in v):
+            raise ValueError('Use at least one letter and one number in your password')
+        return v
 
 class AccountCreate(BaseModel):
     bank_id: UUID
     account_type: Literal['checking','savings']
     label: str = Field(min_length=1, max_length=60)
+    @field_validator('label', mode='before')
+    @classmethod
+    def clean_label(cls, v): return clean_text(v)
 
 class HolderCreate(BaseModel):
-    username: str = Field(pattern=r'^[a-z][a-z0-9_]{2,29}$')
+    username: str = Field(pattern=USERNAME_RE.pattern)
+    @field_validator('username', mode='before')
+    @classmethod
+    def normalize_username(cls, v): return lower_trim(v)
 
 class InvitationDecision(BaseModel):
     decision: Literal['accepted','declined','cancelled']
@@ -122,6 +167,9 @@ class PaymentRequestCreate(HolderCreate):
     destination_account_id: UUID
     amount_cents: int = Field(strict=True, ge=1, le=100000000)
     memo: str = Field(default='', max_length=140)
+    @field_validator('memo', mode='before')
+    @classmethod
+    def clean_memo(cls, v): return clean_text(v)
 
 class PaymentRequestDecision(BaseModel):
     decision: Literal['paid', 'declined', 'cancelled']
@@ -142,7 +190,40 @@ class TransferCreate(BaseModel):
     destination_account_id: UUID
     amount_cents: int = Field(strict=True, ge=1, le=100000000)
     memo: str = Field(default='', max_length=140)
+    @field_validator('memo', mode='before')
+    @classmethod
+    def clean_memo(cls, v): return clean_text(v)
     idempotency_key: UUID
+
+FIELD_MESSAGES = {
+    'username': 'Use 3–30 lowercase letters, numbers, or underscores, starting with a letter.',
+    'email': 'Enter a valid email address, like name@example.com.',
+    'full_name': 'Enter your full name (2–80 characters).',
+    'password': 'Use 10–128 characters with at least one letter and one number.',
+    'phone': 'Enter the phone number in international format, like +15551234567.',
+    'label': 'Give the account a name of 1–60 characters.',
+    'memo': 'Keep the note to 140 characters or fewer.',
+    'amount_cents': 'Enter an amount between $0.01 and $1,000,000.',
+    'limit_cents': 'Enter a budget between $0.01 and $1,000,000.',
+}
+
+def validation_message(error: dict, path: str) -> tuple[str, str]:
+    field = str(error['loc'][-1]) if error.get('loc') else ''
+    if path == '/api/auth/login':
+        return field, 'Enter your username or email and password.'
+    if error.get('type') == 'value_error':
+        return field, str(error.get('msg', '')).removeprefix('Value error, ').rstrip('.') + '.'
+    return field, FIELD_MESSAGES.get(field, 'Please check this field and try again.')
+
+async def validation_error(request: Request, exc: RequestValidationError):
+    fields: dict[str, str] = {}
+    for error in exc.errors():
+        field, message = validation_message(error, request.url.path)
+        fields.setdefault(field, message)
+    return JSONResponse(status_code=422, content={'detail': next(iter(fields.values()), 'Please check your details.'),
+                                                  'errors': fields})
+
+app.add_exception_handler(RequestValidationError, validation_error)
 
 def current_user(request: Request):
     try:
@@ -170,8 +251,25 @@ def health():
     with pool.connection() as c: c.execute('SELECT 1').fetchone()
     return {'status':'ok','database':'connected','simulation':True}
 
+TAKEN_MESSAGES = {
+    'username': 'That username is already taken. Try another.',
+    'email': 'An account with this email already exists. Sign in instead.',
+    'phone': 'That phone number is already registered.',
+}
+
+def taken_response(fields: list[str]):
+    errors_by_field = {f: TAKEN_MESSAGES[f] for f in fields}
+    return JSONResponse(status_code=409, content={'detail': ' '.join(errors_by_field.values()), 'errors': errors_by_field})
+
 @app.post('/api/auth/register', status_code=201, dependencies=[Depends(rate_limit)])
 def register(body: Register, response: Response):
+    with pool.connection() as c:
+        existing = c.execute('''SELECT bool_or(username=%(username)s) AS username, bool_or(email=%(email)s) AS email,
+            bool_or(phone=%(phone)s::text) AS phone
+            FROM paylink.users WHERE username=%(username)s OR email=%(email)s OR phone=%(phone)s::text''',
+            {'username': body.username, 'email': body.email, 'phone': body.phone}).fetchone()
+    taken = [f for f in ('username', 'email', 'phone') if existing and existing[f]]
+    if taken: return taken_response(taken)
     hashed = ph.hash(body.password)
     try:
         with pool.connection() as c:
@@ -184,8 +282,9 @@ def register(body: Register, response: Response):
             # The profile, funded account and first ownership row commit together.
             c.execute('SELECT paylink.open_account(%s,%s,%s,%s)',
                       (row['id'], bank['id'], 'checking', 'Everyday checking'))
-    except errors.UniqueViolation:
-        raise HTTPException(409,'Username, email, or phone already registered')
+    except errors.UniqueViolation as e:
+        constraint = e.diag.constraint_name or ''
+        return taken_response([f for f in ('username', 'email', 'phone') if constraint == f'users_{f}_key'] or ['username'])
     except (errors.CheckViolation, errors.RaiseException, errors.ForeignKeyViolation):
         raise HTTPException(503, 'Account setup is temporarily unavailable. Please try again later.')
     session(response,row['id'])
@@ -249,7 +348,7 @@ def open_account(body:AccountCreate,user:User):
         raise HTTPException(400, e.diag.message_primary if isinstance(e,errors.RaiseException) else 'Invalid account details')
 
 @app.get('/api/recipients')
-def recipients(user:User,q:str=''):
+def recipients(user:User,q:Annotated[str, Query(max_length=254)]=''):
     if len(q.strip())<2: return []
     # Exact matching avoids exposing a public customer directory.
     with pool.connection() as c:

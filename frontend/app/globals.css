@@ -494,9 +494,14 @@ select:hover {
   background: #fff1f1;
 }
 .field-error {
+  display: block;
   color: var(--error);
   font-size: 15px;
+  font-weight: 500;
   margin: 8px 0 0;
+}
+input[aria-invalid="true"] {
+  border-color: var(--error);
 }
 .transfer-confirm-note {
   color: var(--muted);
