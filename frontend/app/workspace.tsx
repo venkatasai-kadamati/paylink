@@ -1620,7 +1620,7 @@ function TransferModal({
               No active recipient found. Use an exact username, email, or phone.
             </div>
           )}
-          {!q.trim() && savedRecipients.length > 0 && <h3>Saved recipients</h3>}
+          {!q.trim() && savedRecipients.length > 0 && <h3 className="saved-recipients-heading">Saved recipients</h3>}
           <div className="recipient-list">
             {(q.trim() ? results : savedRecipients).map((r) => (
               <button

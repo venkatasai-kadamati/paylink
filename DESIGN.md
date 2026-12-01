@@ -125,8 +125,8 @@ Every interactive component needs hover, keyboard focus, active/pressed and
 disabled/pending behavior. Focus uses one contrasting 2px outline with a 2px gap,
 without a second blue field border or a shadow halo. Grouped controls use an inset
 outline so focus does not cover neighbouring text; never remove the indicator.
-Disabled controls are truly
-disabled, not just dim. Pending actions state what is happening and block double
+Disabled controls are truly disabled, not just dim. Pending actions state what is
+happening and block double
 submission, while completion and recovery stay discoverable.
 
 Errors explain the problem and a recovery action, preserve safe input and move

@@ -124,6 +124,23 @@ def main():
                     route.fulfill(json=dialogs_fixture["recipients"] if params.get("q") == ["siddhardth"] else [])
                 elif path.startswith("/api/accounts/") and path.endswith("/holders") and route.request.method == "GET":
                     route.fulfill(json=dialogs_fixture["owners"])
+                elif path == "/api/saved-recipients" and route.request.method == "GET":
+                    route.fulfill(json=[] if mode == "empty" else dialogs_fixture["recipients"])
+                elif path == "/api/payment-requests" and route.request.method == "GET":
+                    route.fulfill(json=[] if mode == "empty" else [dict(
+                        id="local-visual-request", payer_id=workspace["user"]["id"],
+                        requester_name="Siddhardth", payer_name="Sai Kadamati",
+                        destination_account_id=dialogs_fixture["recipients"][0]["account_id"],
+                        destination_label="Meridian checking", amount_cents=1234,
+                        memo="Declared local request fixture", status="pending")])
+                elif path in {"/api/spending-categories", "/api/spending-budgets"} and route.request.method == "GET":
+                    # Declared fixture allocation: both outgoing payments are food.
+                    spent = sum(t["amount_cents"] for t in workspace["transfers"] if t["direction"] == "sent")
+                    if path == "/api/spending-categories":
+                        route.fulfill(json=[dict(code="food", label="Food & dining", total_cents=spent)])
+                    else:
+                        route.fulfill(json=dict(month_start="2026-11-01", categories=[dict(
+                            code="food", label="Food & dining", spent_cents=spent, limit_cents=10000)]))
                 else:
                     unexpected.append(path)
                     route.fulfill(status=418, json=dict(detail="Unexpected visual-fixture API call"))
@@ -220,6 +237,29 @@ def main():
                         heading = page.get_by_role("heading", name="Accounts", exact=True).bounding_box()
                         check(heading is not None and heading["y"] < 844, f"Overview-{width}: accounts below fold")
                     capture(page, tab.lower(), width)
+                    if tab == "Accounts":
+                        request_form = page.locator(".payment-request-list form")
+                        source_box = request_form.locator("select").bounding_box()
+                        action_box = request_form.locator(".section-actions").bounding_box()
+                        check(source_box is not None and action_box is not None and
+                              action_box["y"] - source_box["y"] - source_box["height"] >= 12,
+                              f"Accounts-{width}: request actions crowd the source field")
+                    if tab == "Activity":
+                        categories = page.locator("details.activity-panel.payment-action")
+                        categories.locator(":scope > summary").click()
+                        budgets = categories.locator(".monthly-budgets")
+                        budgets.locator(":scope > summary").click()
+                        save = budgets.get_by_role("button", name="Save budget", exact=True)
+                        expect(save).to_be_visible()
+                        panel_box, save_box = categories.bounding_box(), save.bounding_box()
+                        check(panel_box is not None and save_box is not None and
+                              panel_box["y"] + panel_box["height"] - save_box["y"] - save_box["height"] >= 16,
+                              f"Activity-{width}: budget action lacks panel clearance")
+                        limit_box = budgets.get_by_label("Budget limit (USD)").bounding_box()
+                        check(limit_box is not None and save_box is not None and
+                              save_box["y"] - limit_box["y"] - limit_box["height"] >= 12,
+                              f"Activity-{width}: budget actions crowd the limit field")
+                        categories.locator(":scope > summary").click()
                     if tab == "Activity":
                         page.locator(".activity-filter-disclosure summary").click()
                         page.get_by_label("Filter by account").select_option(WORKSPACE["accounts"][0]["id"])
@@ -251,6 +291,13 @@ def main():
                 nav(page, "Overview")
                 page.get_by_role("button", name="Send money", exact=True).click()
                 send = page.get_by_role("dialog")
+                saved_heading = send.get_by_role("heading", name="Saved recipients", exact=True)
+                expect(saved_heading).to_be_visible()
+                search_box = send.get_by_role("textbox", name="Username, email, or phone").bounding_box()
+                heading_box = saved_heading.bounding_box()
+                check(search_box is not None and heading_box is not None and
+                      heading_box["y"] - search_box["y"] - search_box["height"] >= 16,
+                      f"Send-{width}: saved heading crowds the focused search field")
                 send.get_by_role("textbox", name="Username, email, or phone").fill("siddhardth")
                 send.get_by_role("button", name="Find", exact=True).click()
                 send.locator(".recipient-list button").first.click()
