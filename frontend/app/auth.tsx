@@ -1,5 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
+import { cleanText, validateRegistration, type FieldErrors } from "./validation";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -21,7 +22,8 @@ export function Auth({
   const [register, setRegister] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [show, setShow] = useState(false);
+    [show, setShow] = useState(false),
+    [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   async function request(path: string, data: unknown) {
     setBusy(true);
     setError("");
@@ -34,6 +36,10 @@ export function Auth({
       });
       if (!r.ok) {
         const b = await r.json();
+        if (b.errors && typeof b.errors === "object") {
+          setFieldErrors(b.errors);
+          if (Object.keys(b.errors).length > 1) throw new Error("Please fix the highlighted fields.");
+        }
         throw new Error(
           typeof b.detail === "string"
             ? b.detail
@@ -53,11 +59,49 @@ export function Auth({
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    request(
-      register ? "register" : "login",
-      Object.fromEntries(new FormData(e.currentTarget)),
-    );
+    const form = e.currentTarget;
+    const raw = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    setError("");
+    if (!register) {
+      const login = { username: raw.username.trim(), password: raw.password };
+      const missing: FieldErrors = {};
+      if (!login.username) missing.username = "Enter your username or email.";
+      if (!login.password) missing.password = "Enter your password.";
+      setFieldErrors(missing);
+      if (Object.keys(missing).length) return focusFirst(form, missing);
+      return request("login", login);
+    }
+    const data = {
+      full_name: cleanText(raw.full_name),
+      username: raw.username.trim().toLowerCase(),
+      email: raw.email.trim().toLowerCase(),
+      password: raw.password,
+    };
+    const problems = validateRegistration(data);
+    setFieldErrors(problems);
+    if (Object.keys(problems).length) return focusFirst(form, problems);
+    request("register", data);
   }
+  function focusFirst(form: HTMLFormElement, errors: FieldErrors) {
+    setError(Object.values(errors).length > 1 ? "Please fix the highlighted fields." : Object.values(errors)[0]);
+    const first = ["full_name", "username", "email", "password"].find((f) => errors[f]);
+    form.querySelector<HTMLInputElement>('[name="' + first + '"]')?.focus();
+  }
+  function clearFieldError(e: FormEvent<HTMLFormElement>) {
+    const name = (e.target as HTMLInputElement).name;
+    if (fieldErrors[name]) setFieldErrors(({ [name]: _, ...rest }) => rest);
+  }
+  const invalid = (name: string, hint?: string) => ({
+    "aria-invalid": !!fieldErrors[name],
+    "aria-describedby":
+      [hint, fieldErrors[name] ? name + "-error" : ""].filter(Boolean).join(" ") || undefined,
+  });
+  const fieldError = (name: string) =>
+    fieldErrors[name] ? (
+      <span className="field-error" id={name + "-error"}>
+        {fieldErrors[name]}
+      </span>
+    ) : null;
   return (
     <main className="auth-layout">
       <section className="auth-story" aria-label="About PayLink">
@@ -143,6 +187,8 @@ export function Auth({
           </div>
           <form
             onSubmit={submit}
+            onInput={clearFieldError}
+            noValidate
             key={register ? "register" : "login"}
             aria-busy={busy}
           >
@@ -155,7 +201,9 @@ export function Auth({
                   maxLength={80}
                   autoComplete="name"
                   placeholder="Your full name"
+                  {...invalid("full_name")}
                 />
+                {fieldError("full_name")}
               </label>
             )}
             <div>
@@ -165,7 +213,7 @@ export function Auth({
                   name="username"
                   required
                   autoComplete="username"
-                  aria-describedby={register ? "username-hint" : undefined}
+                  {...invalid("username", register ? "username-hint" : undefined)}
                   minLength={register ? 3 : undefined}
                   maxLength={register ? 30 : undefined}
                   pattern={register ? "[a-z][a-z0-9_]{2,29}" : undefined}
@@ -182,6 +230,7 @@ export function Auth({
                   letter.
                 </span>
               )}
+              {fieldError("username")}
             </div>
             {register && (
               <label>
@@ -192,7 +241,9 @@ export function Auth({
                   required
                   autoComplete="email"
                   placeholder="you@example.com"
+                  {...invalid("email")}
                 />
+                {fieldError("email")}
               </label>
             )}
             <label>
@@ -205,8 +256,9 @@ export function Auth({
                   maxLength={128}
                   required
                   autoComplete={register ? "new-password" : "current-password"}
+                  {...invalid("password")}
                   placeholder={
-                    register ? "At least 10 characters" : "Enter your password"
+                    register ? "At least 10 characters, with a letter and a number" : "Enter your password"
                   }
                 />
                 <button
@@ -217,6 +269,7 @@ export function Auth({
                   {show ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+              {fieldError("password")}
             </label>
             {register && (
               <div className="registration-note">

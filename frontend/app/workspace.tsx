@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback, FormEvent } from "react";
+import { cleanText, hasHiddenCharacters, MESSAGES, parseAmountCents, usernameProblem } from "./validation";
 import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
@@ -1409,7 +1410,7 @@ function TransferModal({
   const searchVersion = useRef(0);
   const amountInput = useRef<HTMLInputElement>(null);
   const selected = accounts.find((a) => a.id === source);
-  const amountCents = Math.round(Number(amount) * 100);
+  const amountCents = parseAmountCents(amount) ?? 0;
   const ownDest = accounts.find((a) => a.id === dest);
   const destination = mode === "send" ? recipient?.account_id : dest;
   const stages =
@@ -1467,16 +1468,13 @@ function TransferModal({
     e.preventDefault();
     setError("");
     setAmountError("");
-    if (
-      !/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(amount.trim()) ||
-      !Number.isSafeInteger(amountCents) ||
-      amountCents < 1 ||
-      amountCents > 100000000
-    ) {
-      setAmountError(
-        "Enter an amount between $0.01 and $1,000,000, with at most two decimal places.",
-      );
+    if (parseAmountCents(amount) === null) {
+      setAmountError(MESSAGES.amount);
       amountInput.current?.focus();
+      return;
+    }
+    if (hasHiddenCharacters(memo)) {
+      setError(MESSAGES.hidden);
       return;
     }
     if (!destination || !source) {
@@ -1495,6 +1493,7 @@ function TransferModal({
       return;
     }
     setAmount((amountCents / 100).toFixed(2));
+    setMemo(cleanText(memo));
     key.current = crypto.randomUUID();
     setStep(3);
   }
@@ -1982,13 +1981,16 @@ function LinkModal({
   }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const label = cleanText(data.label || "");
+    if (!label || label.length > 60 || hasHiddenCharacters(data.label || "")) {
+      setError("Give the account a name of 1–60 characters.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await api(
-        "/accounts",
-        post(Object.fromEntries(new FormData(e.currentTarget))),
-      );
+      await api("/accounts", post({ ...data, label }));
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -2086,12 +2088,18 @@ function ShareModal({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    const username = String(data.get("username") || "").trim().toLowerCase();
+    const problem = usernameProblem(username);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       await api(
         "/accounts/" + data.get("account_id") + "/invitations",
-        post({ username: data.get("username") }),
+        post({ username }),
       );
       onDone();
     } catch (e) {
@@ -2133,7 +2141,9 @@ function ShareModal({
             <input
               name="username"
               required
-              pattern="[a-z][a-z0-9_]{2,29}"
+              maxLength={30}
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="Exact registered username"
             />
           </label>

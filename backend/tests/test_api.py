@@ -301,3 +301,91 @@ def test_signup_rolls_back_profile_when_account_setup_fails():
         with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
             c.execute('DROP TRIGGER test_signup_failure ON paylink.account_holders')
             c.execute('DROP FUNCTION paylink.test_signup_failure()')
+
+
+def _register(client, username, email, **extra):
+    return client.post('/api/auth/register', json={'username': username, 'email': email, 'full_name': 'Validation Test',
+                                                   'password': 'Valid4Signup!', **extra})
+
+def test_signup_rejects_malformed_fields_before_saving(monkeypatch):
+    from backend.app import main
+    monkeypatch.setattr(main, 'attempts', main.defaultdict(main.deque))
+    bad = {
+        'email': ['plainaddress', 'a@b', 'a@b.c', 'a b@test.dev', 'a..b@test.dev', '.a@test.dev',
+                  'a@-test.dev', 'a@test..dev', 'a@test.dev.', 'a@test.d3v'],
+        'username': ['ab', '9abc', 'has space', 'x' * 31],
+        'full_name': ['   ', 'A', 'R2D2', 'Line\nBreak', '--'],
+        'password': ['abcdefghij', '1234567890', 'short1'],
+        'phone': ['555', '+0123456789'],
+    }
+    valid = {'username': 'valid_case', 'email': 'valid.case@test.dev', 'full_name': 'Valid Case', 'password': 'Valid4Signup!'}
+    with TestClient(app) as client:
+        for field, values in bad.items():
+            for value in values:
+                main.attempts.clear()
+                r = client.post('/api/auth/register', json={**valid, field: value})
+                assert r.status_code == 422, (field, value, r.text)
+                assert set(r.json()['errors']) == {field}, (field, value, r.json())
+                assert r.json()['detail'] == r.json()['errors'][field]
+
+def test_signup_names_taken_username_and_email_separately(monkeypatch):
+    from uuid import uuid4
+    import psycopg
+    from pathlib import Path
+    from dotenv import dotenv_values
+    from backend.app import main
+    monkeypatch.setattr(main, 'attempts', main.defaultdict(main.deque))
+    C = dotenv_values(Path(__file__).resolve().parents[2]/'.env')
+    name = 'taken_' + uuid4().hex[:10]
+    email = name + '@test.dev'
+    ids = []; account_ids = []
+    try:
+        with TestClient(app) as c, TestClient(app) as other:
+            r = _register(c, ' ' + name.upper() + ' ', ' ' + email.upper() + ' ')
+            assert r.status_code == 201, r.text
+            assert r.json()['username'] == name
+            ids.append(r.json()['id'])
+            account_ids += [a['id'] for a in c.get('/api/accounts').json()]
+            r = _register(other, name, 'fresh_' + email)
+            assert r.status_code == 409 and set(r.json()['errors']) == {'username'}
+            assert 'username is already taken' in r.json()['errors']['username']
+            r = _register(other, 'fresh_' + name, email.upper())
+            assert r.status_code == 409 and set(r.json()['errors']) == {'email'}
+            assert 'email already exists' in r.json()['errors']['email']
+            r = _register(other, name, email)
+            assert r.status_code == 409 and set(r.json()['errors']) == {'username', 'email'}
+            assert 'paylink_session' not in r.cookies
+        with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+            assert conn.execute("SELECT count(*) FROM paylink.users WHERE username LIKE %s OR email LIKE %s",
+                                ('%' + name, '%' + email)).fetchone()[0] == 1
+    finally:
+        with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+            conn.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[]))', (ids,))
+            conn.execute('DELETE FROM paylink.transfers WHERE initiated_by=ANY(%s::uuid[])', (ids,))
+            conn.execute('DELETE FROM paylink.account_holders WHERE user_id=ANY(%s::uuid[])', (ids,))
+            conn.execute('DELETE FROM paylink.bank_accounts WHERE id=ANY(%s::uuid[])', (account_ids,))
+            conn.execute('DELETE FROM paylink.users WHERE id=ANY(%s::uuid[])', (ids,))
+
+def test_workspace_inputs_are_cleaned_and_validated(monkeypatch):
+    from backend.app import main
+    monkeypatch.setattr(main, 'attempts', main.defaultdict(main.deque))
+    zero = '00000000-0000-0000-0000-00000000000'
+    with TestClient(app) as c:
+        assert c.post('/api/auth/login', json={'username': ' SAI ', 'password': 'PaylinkDemo!2026'}).status_code == 200
+        transfer = {'source_account_id': zero + '1', 'destination_account_id': zero + '2', 'amount_cents': 100,
+                    'idempotency_key': zero + '3'}
+        cases = [
+            ('/api/transfers', {**transfer, 'memo': 'two\nlines'}, 'memo'),
+            ('/api/transfers', {**transfer, 'memo': 'x' * 141}, 'memo'),
+            ('/api/transfers', {**transfer, 'amount_cents': 0}, 'amount_cents'),
+            ('/api/transfers', {**transfer, 'amount_cents': '100'}, 'amount_cents'),
+            ('/api/accounts', {'bank_id': zero + '1', 'account_type': 'checking', 'label': '    '}, 'label'),
+            ('/api/accounts/' + zero + '1/invitations', {'username': 'not valid!'}, 'username'),
+            ('/api/payment-requests', {'id': zero + '4', 'username': 'siddhardth', 'destination_account_id': zero + '1',
+                                       'amount_cents': 100000001, 'memo': ''}, 'amount_cents'),
+        ]
+        for path, body, field in cases:
+            r = c.post(path, json=body)
+            assert r.status_code == 422, (path, body, r.text)
+            assert field in r.json()['errors'], r.json()
+        assert c.get('/api/recipients', params={'q': 'x' * 255}).status_code == 422
