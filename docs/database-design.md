@@ -6,11 +6,11 @@ PayLink is a **USD-only simulation**. There are no real bank links, payment netw
 
 New profiles automatically receive a $200 checking account; the profile, account, and holder commit or roll back together. Additional accounts also open with $200, while existing balances are preserved.
 
-The schema has **twelve** base tables. Eleven support current workflows. The reversal table preserves links on historical receipts. It runs on hosted Supabase PostgreSQL 17.11; the local verification below used isolated PostgreSQL 16. The local `paylink_meta.migrations` and hosted `supabase_migrations.schema_migrations` ledgers are operational metadata, not domain entities. Keep `paylink` private and out of the exposed Supabase Data API schemas.
+The schema has **twelve** base tables. Transfers store their own historical return links, and monthly budgets store a user's spending limits independently of payments. PostgreSQL runs on Supabase; local verification uses isolated PostgreSQL 16. The local `paylink_meta.migrations` and hosted `supabase_migrations.schema_migrations` ledgers are operational metadata, not domain entities. Keep `paylink` private and out of the exposed Supabase Data API schemas.
 
 ## Editable conceptual and logical model
 
-The editable [Mermaid ER model](er-diagram.mmd) describes the earlier eight-table schema. The other earlier diagrams show the five-table MVP. Use the [current migrations](../database/migrations) and the relationships below for the final diagram.
+The [editable ER model](er-diagram.mmd) and [Chen diagram](adb-final-submission/paylink-chen-er-diagram.png) describe the twelve-table design. The [migrations](../database/migrations) define the physical schema.
 
 | Relationship | Cardinality | Implementation and participation |
 |---|---|---|
@@ -24,10 +24,11 @@ The editable [Mermaid ER model](er-diagram.mmd) describes the earlier eight-tabl
 | User → AccountInvitation (inviter and invitee) | 1 : 0..N each | Both roles are required and refer to different users. |
 | Transfer → TransferPosting | 1 : exactly 2 | A deferred constraint requires one matching debit and one matching credit at commit. |
 | BankAccount → TransferPosting | 1 : 0..N | A posting records signed movement for exactly one account. |
-| Transfer → TransferReversal (original and compensation) | 1 : 0..1 each | A historical reversal links two distinct completed transfers. |
+| Transfer ↔ Transfer (historical return) | 0..1 : 0..1 | A returning transfer carries a unique reference to its original receipt. |
 | User + account holder → SavedRecipient | 1 : 0..N for each | The owner and the recipient’s existing account membership identify a saved entry. |
 | User + BankAccount → PaymentRequest | 1 : 0..N for each role | Each request names the requester, payer, and deposit account. It links to at most one completed transfer. |
 | User + Transfer + SpendingCategory → TransferCategory | 1 : 0..N for each | One category assignment per user and transfer. Categories are reusable across payments. |
+| User + SpendingCategory → MonthlyBudget | 1 : 0..N for each | One limit per user, category, and calendar month. |
 
 No redundant direct `user_id` is stored on `bank_accounts`. A joint account therefore remains one account with one balance. Summing after an owner join can multiply its balance; account-scoped queries deduplicate by account ID.
 
@@ -39,14 +40,14 @@ No redundant direct `user_id` is stored on `bank_accounts`. A joint account ther
 | `banks` | PK `id`; alternate key `routing_number` | Nine-digit routing string; name text. A name is not assumed unique. |
 | `bank_accounts` | PK `id`; alternate key `(bank_id, account_number)` | Non-null bank FK; 12-digit synthetic account number; checking/savings type; shared label 1–60 chars; bigint balance and opening balance in cents, both 0–900,000,000,000,000; active boolean; created_at. |
 | `account_holders` | PK `(user_id, account_id)`; both FKs | joined_at depends on the complete ownership pair. No redundant user name, bank name, or balance. |
-| `transfers` | PK `id`; alternate key `(initiated_by, idempotency_key)` | Three non-null FKs; integer amount 1–100,000,000 cents; memo ≤140 chars; UUID idempotency key; timestamptz. Source and destination differ. |
+| `transfers` | PK `id`; alternate key `(initiated_by, idempotency_key)`; unique nullable FK `reverses_transfer_id` | Three non-null FKs; amount, memo, idempotency key, and time. Returning transfers also store a reason. |
 | `account_invitations` | PK `id`; partial unique index on undecided `(account_id, invitee_id)` | Account, inviter and invitee FKs; creation and expiry timestamps; nullable decision and decision time. |
 | `transfer_postings` | PK `(transfer_id, side)`; alternate unique key `(transfer_id, account_id)` | Transfer and account FKs; debit/credit side; signed bigint delta. |
-| `transfer_reversals` | PK `original_transfer_id`; alternate key `reversing_transfer_id`; both FKs | Short reason stored for a historical compensating transfer. |
 | `saved_recipients` | PK `(user_id, recipient_id, account_id)`; recipient and account reference `account_holders` together | Creation time; the recipient differs from the owner of the saved list. |
 | `payment_requests` | PK `id`; unique nullable FK `paid_transfer_id` | Requester, payer, destination account, amount, memo, status, and creation time. Paid status requires a receipt. |
 | `spending_categories` | PK `code`; unique `label` | Reusable category names. |
 | `transfer_categories` | PK `(user_id, transfer_id)`; FK `category_code` | Private category selection for a user’s outgoing payment. |
+| `monthly_budgets` | PK `(user_id, month_start, category_code)`; user and category FKs | Limit of 1–100,000,000 cents; month start is a finite first-of-month date. |
 
 Phone is optional. PostgreSQL's normal UNIQUE semantics permit multiple NULLs, so **phone is not an unconditional candidate key**. For present phone values, uniqueness permits exact lookup. This distinction avoids treating SQL NULL as an ordinary value in the normalization proof. The syntax checks for email/phone establish format, not real-world verification.
 
@@ -62,9 +63,9 @@ From the [professor feedback notes](../documentation/requirements/advanced%20dat
 
 ### Item 3: constraints and why they exist
 
-**Primary keys.** `users`, `banks`, `bank_accounts`, `transfers`, and `account_invitations` have an `id` UUID primary key defaulted with `gen_random_uuid()`, independent of display names and mutable business attributes. The `account_holders` PK `(user_id, account_id)` prevents duplicate membership; the `transfer_postings` PK `(transfer_id, side)` identifies each leg and prevents a second debit or credit. The `transfer_reversals` PK `original_transfer_id` prevents a second reversal of the same original.
+**Primary keys.** Users, banks, accounts, transfers, invitations, and requests have UUID identities independent of display names. Composite keys prevent repeated ownership, repeated debit or credit legs, duplicate saved recipients, multiple tags on the same user's transfer, and duplicate monthly limits.
 
-**Foreign keys.** All 13 are non-null and non-deferrable, with `ON DELETE NO ACTION` and `ON UPDATE NO ACTION`. A referenced row cannot be deleted or its key changed while dependent rows still reference it; there is no cascade or nulling.
+**Foreign keys.** The 23 foreign keys block deletion or key changes while dependent rows reference them. The paid receipt and historical return links are optional.
 
 | Foreign key | Why |
 |---|---|
@@ -74,7 +75,11 @@ From the [professor feedback notes](../documentation/requirements/advanced%20dat
 | `transfers.source_account_id → bank_accounts.id` and `transfers.destination_account_id → bank_accounts.id` | Both legs of the recorded movement must retain a valid account reference. |
 | `account_invitations.account_id → bank_accounts.id`; `inviter_id` and `invitee_id → users.id` | An invitation must identify a real account and two existing participants. |
 | `transfer_postings.transfer_id → transfers.id`; `account_id → bank_accounts.id` | Journal legs must belong to an existing transfer and account; they cannot outlive either. |
-| `transfer_reversals.original_transfer_id` and `reversing_transfer_id → transfers.id` | Both the original event and its compensation remain independently traceable. |
+| `transfers.reverses_transfer_id → transfers.id` | Both the original event and its compensation remain independently traceable. |
+| Saved recipient → user and recipient's account-holder pair | Saves a real recipient membership, not an arbitrary account number. |
+| Payment request → two users, account, and optional paid transfer | A request can exist before money moves; only paid requests link to receipts. |
+| Transfer category → user, transfer, category | A user tags a receipt using a reusable category. |
+| Monthly budget → user and category | A limit refers to an existing user and category. |
 
 **UNIQUE and CHECK constraints.** Checks enforce the stored domain regardless of input validation in the API. They do not verify real-world email, phone, routing, or account details.
 
@@ -87,13 +92,15 @@ From the [professor feedback notes](../documentation/requirements/advanced%20dat
 | `transfers` | `(initiated_by, idempotency_key)` permits only one completed transfer per initiator/key pair; different initiators can use the same key. | `amount_cents` is 1–100,000,000 inclusive to require a positive, capped movement; `memo` is at most 140 characters for a bounded note (empty is valid); source and destination differ so a transfer records movement between accounts. |
 | `account_invitations` | A partial unique index on `(account_id, invitee_id) WHERE decision IS NULL` reserves one undecided slot; closed rows survive as history. | Inviter differs from invitee to prevent self-invites; expiry follows creation; decision and decision time are either both absent, or both present with `accepted`, `declined`, or `cancelled` at or after creation and before expiry, or `expired` at or after the deadline. These rules rule out impossible lifecycle states. |
 | `transfer_postings` | `(transfer_id, account_id)` prevents posting both legs to one account. | Side is `debit` or `credit`; delta magnitude is 1–100,000,000, negative on debit and positive on credit, so it can be summed directly. |
-| `transfer_reversals` | `reversing_transfer_id` is unique so one compensation cannot be reused for another original. | Original and compensation must differ; trimmed reason length is 1–140 to require a bounded nonblank explanation. |
+| Historical return on `transfers` | Unique `reverses_transfer_id` allows at most one return linked to each original. | The link and nonblank reason must be present together and cannot point to the returning transfer itself. |
+| `payment_requests` | One request per paid receipt. | Requester and payer differ, amount is positive, and a receipt is required exactly when status is paid. Other states are pending, declined, and cancelled. |
+| `monthly_budgets` | The composite PK is sufficient. | A budget starts on the first day of a month and has a positive, capped limit. |
 
 **NOT NULL and defaults.** Examples of nullable columns are `users.phone`, an invitation’s undecided fields, and `payment_requests.paid_transfer_id` before payment. Beyond keys and relationships, `users` requires login identifiers, display name, credential hash, and creation time (the API hashes credentials; there is no SQL hash-format check). `banks` requires routing and display name. Accounts require number, type, label, both balances, active flag, and creation time so identity, funds, availability, and opening context are known. `joined_at` records when ownership was added. Transfers require amount, memo, idempotency key, and creation time to record movement, retry identity, and time. Invitations require creation and expiry for deadline checks; postings require side and delta to account for movement; reversals require a reason for auditability.
 
 `created_at` on users, accounts, and transfers and `joined_at` on holders default to `now()`, PostgreSQL's transaction timestamp. Invitation `created_at` defaults to `clock_timestamp()` (wall clock); the send routine supplies its actual lock-time timestamp and sets expiry 168 hours later. Accounts default both balances to 20,000 cents ($200 simulated funding) and `active` to true. Transfer memo defaults to the empty string rather than NULL.
 
-**Row-level security and grants.** All twelve tables enable RLS without forcing it on owners. The original five have `backend_read` (`SELECT TO paylink_api USING (true)`); only `users` has `backend_register` (`INSERT TO paylink_api WITH CHECK (true)`). The backend role has schema `USAGE`, direct `SELECT` on those five tables, and direct `INSERT` on `users` only. The three new tables have no policies and no direct backend table grants. Hosted `anon`, `authenticated`, and `PUBLIC` have no schema usage or domain table grants. The backend has `EXECUTE` on the six write routines below and the two read routines, not on the trigger helpers. All ten routines are `SECURITY DEFINER` with a fixed `pg_catalog, paylink` search path and no PUBLIC execute grant. Customer-level authorization is checked by the API and SQL routines, not by per-customer RLS policies.
+**Row-level security and grants.** All twelve tables enable RLS. The private API role has only the grants needed for its queries; it cannot directly update balances or write transfers or postings. The API scopes saved recipients, tags, and budgets to the signed-in user. Ledger writes and request decisions go through restricted PostgreSQL functions with a fixed search path. RLS policies serve the backend role; Postgres does not receive a separate login for each customer.
 
 **Triggers.** PostgreSQL's internal triggers enforce the FKs. The application adds two initially deferred constraint triggers: `transfers_require_postings` runs after transfer insert or a referenced amount/endpoint update; `postings_match_transfer` runs after posting insert, update, or delete. They require one debit matching the source and negative amount and one credit matching the destination and positive amount for any surviving transfer. Deferral allows inserting a header and both legs in one transaction while rejecting incomplete or mismatched transfers at commit. Balance updates and invitation rules remain in routines.
 
@@ -105,15 +112,15 @@ From the [professor feedback notes](../documentation/requirements/advanced%20dat
 | `open_account` | Locks the actor's user row `FOR NO KEY UPDATE`, checks that the user exists and holds fewer than four accounts, then inserts the funded account and first holder together. This serializes the account limit for that user and prevents partial account creation. Opening is not idempotent: a successful repeat can open another account until the cap is reached. Registration calls it in the same transaction as inserting the profile. |
 | `add_account_holder` | Looks up the target by exact username and locks that user `FOR NO KEY UPDATE` before locking the active account `FOR UPDATE`. The actor must already own the account. If the pair already exists, it returns the target without inserting again; otherwise it checks the target's same four-account cap and inserts only the membership. The user lock serializes grants against openings for that target without conflicting with the `KEY SHARE` lock a transfer's initiator FK needs. |
 | `send_account_invitation`, `decide_account_invitation` | Lock the invitee `FOR NO KEY UPDATE`, then the account and any existing invitation `FOR UPDATE`. Sending requires an active account owned by the inviter and an invitee who is not an owner. Same-inviter pending sends return the existing invitation; reissuing after expiry marks the prior row expired and creates a new one. Only the inviter may cancel; only the invitee may accept or decline. Repeating a closed invitation's same authorized decision returns it unchanged. Acceptance rechecks expiry, active account, inviter ownership, and the invitee's four-account cap before adding any missing membership. |
-| `resolve_payment_request` | Locks a request scoped to its payer. A pending request can be declined or paid. Paying calls `execute_transfer` and links the receipt in the same transaction. Retrying a payment from the same source returns the prior result. |
+| `resolve_payment_request` | Locks the request row before checking its current state. The requester can cancel a pending request; the payer can pay or decline it. A payment links its receipt in the same transaction. Concurrent pay and cancel cannot both win. Repeating an authorized decision is safe; repeating payment requires the same source account. |
 
-The two parties can see a payment request. Only the payer can decide it. The receipt endpoint displays postings to a holder of either account and preserves links for historical returns. Saved recipients and category assignments are scoped to the signed-in user.
+The two parties can see a payment request. Cancellation changes only the request; it does not post a transfer. The receipt endpoint shows both postings to a holder of either account and preserves both directions of the historical return link.
 
 The four-account cap, the presence of a first holder, source ownership, active status, and balance conservation are workflow rules, not global table assertions: privileged SQL outside these routines is not governed by all of them.
 
 ### Item 5: normal form by relation
 
-Each relation is in **1NF** (scalar values with no repeating groups), **2NF** (no partial dependencies of non-prime attributes), and **3NF** (every nontrivial FD has a superkey determinant or a prime dependent attribute). Seven also reach **BCNF** under the intended functional dependencies (FDs): every nontrivial determinant is a superkey. The posting table is a deliberate exception. These are design FDs, not patterns inferred from demo data.
+Each relation is in **1NF** (scalar values with no repeating groups), **2NF** (no partial dependencies of non-prime attributes), and **3NF** (every nontrivial FD has a superkey determinant or a prime dependent attribute). The posting table is a deliberate BCNF exception. These are design dependencies, not patterns inferred from demo data.
 
 | Relation | Candidate keys and determinants | Highest established normal form and design consideration |
 |---|---|---|
@@ -124,7 +131,11 @@ Each relation is in **1NF** (scalar values with no repeating groups), **2NF** (n
 | `transfers` | `id → initiated_by, source_account_id, destination_account_id, amount_cents, memo, idempotency_key, created_at`; `(initiated_by, idempotency_key) → id`. Candidate keys: `id`, `(initiated_by, idempotency_key)`. | **BCNF**. Neither initiator nor key alone identifies the event. The recorded initiator is an event fact, not inferred from the current owners of the source account. |
 | `account_invitations` | `id → account_id, inviter_id, invitee_id, created_at, expires_at, decision, decided_at`. An undecided pair is unique only while its row has no decision; the pair is not a candidate key for all history. | **BCNF**. An invitation has its own identity and lifecycle separate from granted membership. Expiry in the read model can be derived without a second stored status. |
 | `transfer_postings` | Candidate keys: `(transfer_id, side)`, `(transfer_id, account_id)`, and the implied `(transfer_id, delta_cents)`. The sign constraint implies `delta_cents → side`; `side` belongs to a candidate key. | **3NF, not BCNF**: `delta_cents` is not a superkey. Keeping explicit side gives each leg a stable debit/credit key; signed amounts simplify reconciliation. The checks and deferred triggers prevent these representations from disagreeing. |
-| `transfer_reversals` | `original_transfer_id → reversing_transfer_id, reason`; `reversing_transfer_id → original_transfer_id, reason`. Both IDs are candidate keys. | **BCNF**. The compensation link has a reason of its own and does not duplicate transfer attributes. |
+| `saved_recipients` | `(user_id, recipient_id, account_id) → created_at`. | **BCNF**. The shortcut stores no copied names or bank details. |
+| `payment_requests` | The request ID determines participants, destination, amount, memo, state, receipt and date. A non-null receipt ID identifies a paid request only. | **BCNF** under the stated keys; optional receipt references are not unconditional keys. |
+| `spending_categories` | `code → label` and `label → code`. | **BCNF**. One reusable label per category. |
+| `transfer_categories` | `(user_id, transfer_id) → category_code`. | **BCNF**. Different users can categorize their own outgoing payments independently. |
+| `monthly_budgets` | `(user_id, month_start, category_code) → limit_cents`. | **BCNF**. The limit depends on all parts of the key. Spending is calculated, not stored here. |
 
 **Deliberate redundancy and historical facts.** `bank_accounts.balance_cents` caches opening funding plus signed postings, so every sufficiency check need not sum history. `opening_balance_cents` is historical funding, not a second current balance. Transfer headers preserve the existing amount and account IDs for API and history queries; postings repeat those facts in per-account form, and deferred triggers enforce agreement. This cross-table redundancy alone does not invalidate BCNF. Transfers do not snapshot account labels, names, or balances; display labels and names use current related rows.
 
@@ -198,12 +209,12 @@ PKs and UNIQUE constraints create B-tree indexes. The additional indexes have sp
 | `account_invitations_inviter_idx`, `account_invitations_invitee_idx` | Look up the signed-in user's invitation outbox and inbox. |
 | `payment_requests_requester_idx`, `payment_requests_payer_idx` | Find sent and incoming payment requests by user. |
 
-The reversal keys find either receipt. The posting primary key finds both entries for a receipt. The coursework dataset is small enough for a direct scan when summarizing dates or reconciling every account.
+The transfer primary key and unique historical return reference find either receipt. The posting primary key finds both legs, the saved-recipient and category-tag primary keys start with the signed-in user, and the budget primary key supports the user/month lookup. The request inbox can combine its two actor indexes and then sort; neither index pretends to cover the combined pending-first sort. Small-table scans are expected when they cost less than an index lookup.
 
-`queries.sql` demonstrates joins, GROUP BY/HAVING, CTEs, UNION ALL, reconciliation, a windowed running balance, storage inspection, and EXPLAIN(ANALYZE,BUFFERS). The measured 20,000-row microbenchmark is in `artifacts/query-evidence.txt`. Its synthetic rows and index drop are rolled back. It isolates the outgoing-history query; it does not prove that the entire UI history query or hosted workload has the same plan or speed.
+The [submission queries](adb-final-submission/paylink-queries.sql) include paired postings, history across multiple accounts, a monthly aggregate joined to budgets, and reconciliation. The 20,000-row [local microbenchmark](../artifacts/query-evidence.txt) isolates one outgoing-history access path, not hosted latency.
 
 ## Joint ownership and calendar semantics
 
 The Accounts workspace invites a registered user by exact username and grants joint access only after the invitee accepts. An accepted invitation grants equal read and spending access without changing the balance. User-before-account locking serializes ownership and opening for the same target, and the weaker user lock remains compatible with the transfer initiator FK's `KEY SHARE`. Activity receipts display both posting entries. A user can tag an outgoing transfer with a spending category.
 
-Monthly and seven-day insights use the browser's time zone, matching the dates shown in Activity. API callers that omit the time zone use America/Chicago calendar boundaries. Timestamps remain timestamptz instants. Internal transfers are excluded from monthly money in/out and included on both sides of the weekly volume chart. History and CSV are limited to the latest 200 rows; account totals count each account once per signed-in user.
+Monthly budgets use a fixed America/Chicago calendar, independent of the browser. A budget applies only to tagged outgoing transfers in that month, uses an inclusive start and exclusive next-month boundary, and never blocks payments. Only current-month limits can be edited. Separately, monthly and seven-day insights use the browser's time zone; API callers can omit it to use America/Chicago. Timestamps remain timestamptz instants.

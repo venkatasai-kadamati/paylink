@@ -645,6 +645,8 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const category = data?.categories.find(item => item.code === selected);
   useEffect(() => {
     if (!open) return;
@@ -658,7 +660,7 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
   }, [open, version]);
 
   async function changeBudget(limit: number | null) {
-    if (!data) return;
+    if (!data || busy) return;
     setBusy(true);
     setError("");
     setStatus("");
@@ -666,6 +668,9 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
       const saved = await api<{ limit_cents: number | null }>("/spending-budgets", {
         category_code: selected, month_start: data.month_start, limit_cents: limit,
       });
+      if (limit === null && document.activeElement === removeButton.current) {
+        saveButton.current?.focus();
+      }
       setData(previous => previous?.month_start === data.month_start ? {
         ...previous,
         categories: previous.categories.map(item => item.code === selected ? { ...item, limit_cents: saved.limit_cents } : item),
@@ -702,6 +707,7 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
       {hidden ? <p className="muted">Show amounts to edit budgets.</p> :
         <form onSubmit={e => {
           e.preventDefault();
+          if (busy) return;
           const cents = Math.round(Number(amount) * 100);
           if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || cents < 1 || cents > 100000000) {
             setError("Enter a budget from $0.01 to $1,000,000.");
@@ -718,12 +724,12 @@ function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number 
           </label>
           <label>Budget limit (USD)
             <input value={amount} onChange={e => setAmount(e.target.value)}
-              inputMode="decimal" placeholder="50.00" maxLength={10} required disabled={busy} />
+              inputMode="decimal" placeholder="50.00" maxLength={10} required readOnly={busy} />
           </label>
           <div className="section-actions">
-            <button className="button primary small" disabled={busy}>Save budget</button>
+            <button ref={saveButton} className="button primary small" aria-disabled={busy}>Save budget</button>
             {category?.limit_cents != null &&
-              <button type="button" className="button secondary small" disabled={busy} onClick={() => changeBudget(null)}>
+              <button ref={removeButton} type="button" className="button secondary small" aria-disabled={busy} onClick={() => changeBudget(null)}>
                 Remove budget
               </button>}
           </div>
