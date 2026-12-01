@@ -10,7 +10,7 @@ The schema has **twelve** base tables. Transfers store their own historical retu
 
 ## Editable conceptual and logical model
 
-The [editable ER model](er-diagram.mmd) and [Chen diagram](adb-final-submission/paylink-chen-er-diagram.png) describe the twelve-table design. The [migrations](../database/migrations) define the physical schema.
+The [Chen ER diagram](adb-final-submission/paylink-chen-er-diagram.png) and its [editable Excalidraw source](adb-final-submission/paylink-chen-er-diagram.excalidraw) show the full twelve-table design. The [physical model](er-diagram.mmd) lists database columns, and the [migrations](../database/migrations) define the schema.
 
 | Relationship | Cardinality | Implementation and participation |
 |---|---|---|

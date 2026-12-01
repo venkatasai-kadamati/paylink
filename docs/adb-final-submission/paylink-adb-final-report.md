@@ -18,11 +18,9 @@ The private database schema contains 12 tables. Users, banks, accounts, holders,
 
 The holders table connects users to accounts. A joint account still has one balance, no matter how many people own it. Each transfer has one debit and one credit. A paid request links to exactly one receipt; a cancelled request has no receipt. Historical returns link two transfers without a separate table or a new return action.
 
-![Core banking Chen diagram](paylink-chen-er-diagram.png)
+![Chen ER diagram of all 12 PayLink tables](paylink-chen-er-diagram.png)
 
-![Payment and spending workflows Chen diagram](paylink-chen-workflows.png)
-
-The diagrams use orange entities, blue attributes, green relationships, and red participation limits. Solid underlines mark primary keys. Double borders show that TransferPosting depends on a transfer; its dashed side key distinguishes debit from credit for that transfer. User, BankAccount, and Transfer appear in both views but are stored only once.
+The diagram uses orange entities, blue attributes, green relationships, and red participation limits. Underlines mark key fields. Double borders mark the weak TransferPosting and its identifying relationship. Its dashed side key needs the parent transfer ID. Relationships show foreign keys that are not part of a primary key.
 
 ## 3. Constraints, normalization, and transactions
 

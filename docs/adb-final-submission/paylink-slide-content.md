@@ -8,21 +8,15 @@ Use the text below on the slides. Speaker explanations and SQL walkthroughs are 
 - Save recipients; create, pay, decline, or cancel requests.
 - Tag spending and compare it with monthly limits.
 
-## 2. Core banking — Chen ER diagram
+## 2. PayLink — Chen ER diagram
 
-- Accounts can have more than one owner.
-- Each transfer has one debit and one credit.
-- Historical returns link two existing receipts.
+**Visual:** [Full PayLink ER diagram](paylink-chen-er-diagram.png) (use the full slide).
 
-**Visual:** [Core banking diagram](paylink-chen-er-diagram.png)
-
-## 3. Payments and spending — Chen ER
+## 3. Relationships that support payments and spending
 
 - A saved recipient must be linked to the destination account.
 - A paid request links to one transfer.
 - One budget per user, month, and category.
-
-**Visual:** [Payment and spending diagram](paylink-chen-workflows.png)
 
 ## 4. Constraints and normalization
 
