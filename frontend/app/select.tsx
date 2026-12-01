@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import "./select.css";
@@ -41,7 +41,9 @@ export function Select({
   const [localValue, setLocalValue] = useState(
     defaultValue ?? (placeholder ? "" : options[0]?.value ?? ""),
   );
-  const current = value ?? localValue;
+  const firstValue = options[0]?.value ?? "";
+  const current = value ?? (options.some((option) => option.value === localValue)
+    ? localValue : placeholder ? "" : firstValue);
   const selected = options.find((option) => option.value === current);
   const wireValue = selected?.value === "" ? EMPTY_OPTION : current;
   const attachTrigger = useCallback((node: HTMLButtonElement | null) => {
@@ -50,6 +52,16 @@ export function Select({
     // rather than being portaled to the (inert) document body behind it.
     setContainer(node?.closest("dialog") ?? node?.ownerDocument.body ?? null);
   }, []);
+  useEffect(() => {
+    const form = trigger.current?.form;
+    const reset = () => {
+      if (value === undefined) setLocalValue(defaultValue ?? (placeholder ? "" : firstValue));
+      setInvalid(false);
+      setOpen(false);
+    };
+    form?.addEventListener("reset", reset);
+    return () => form?.removeEventListener("reset", reset);
+  }, [value, defaultValue, placeholder, firstValue]);
 
   return (
     <span className="select-field" onInvalidCapture={(event) => {
@@ -76,6 +88,7 @@ export function Select({
           aria-label={label}
           aria-invalid={invalid || undefined}
           aria-required={required || undefined}
+          aria-describedby={invalid ? `${generatedId}-error` : undefined}
         >
           <SelectPrimitive.Value placeholder={placeholder ?? "No options available"}>
             {selected && <span className="select-value">
@@ -146,7 +159,7 @@ export function Select({
         {placeholder && <option value="">{placeholder}</option>}
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>}
-      {invalid && <small className="select-error" role="alert">Choose {label.toLowerCase()}.</small>}
+      {invalid && <small id={`${generatedId}-error`} className="select-error" role="alert">Choose {label.toLowerCase()}.</small>}
     </span>
   );
 }
