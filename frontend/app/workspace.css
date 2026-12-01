@@ -2343,6 +2343,9 @@ form.payment-action label,
   .balance-headline { align-self: center; min-width: 0; }
   .hero-balance { margin-top: 0; font-size: clamp(30px, 2.5vw, 42px); }
   .total-balance-card > .overview-chart { align-self: center; }
+  .dashboard[data-page="Overview"] .page-heading,
+  .dashboard[data-page="Overview"] .overview-grid,
+  .dashboard[data-page="Overview"] .accounts-section { margin-bottom: 16px; }
 }
 @media (max-width: 760px) {
   .overview-chart { display: none; }
