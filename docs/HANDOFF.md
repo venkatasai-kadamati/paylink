@@ -1,6 +1,8 @@
-# PayLink current handoff
+# PayLink midterm handoff (October 2026)
 
-Use this existing checkout on main. Preserve ignored .env, .env.hosted, .local data and recording credentials. The starting source was b860fd9; current app code adds immediate equal joint ownership and verified Mac/hosted setup. No force pushes are needed.
+This is the handoff for the five-table midterm release. For the current feature set, see the [README](../README.md); for hosted setup, see [deployment](deployment.md).
+
+The starting source was b860fd9; the midterm release added immediate equal joint ownership and verified Mac/hosted setup. Preserve ignored .env, .env.hosted, .local data and recording credentials.
 
 The public app is https://paylink-radiant690s-projects.vercel.app. Next.js runs on Vercel, FastAPI on Render, and PostgreSQL 17.11 on Supabase primary-org/paylink (wktoypofpksgbjwtadrn). Hosted database connections use a restricted role, the IPv4 session pooler, and TLS verify-full with the official CA. Render is on a free plan and can sleep; warm health/login before recording.
 

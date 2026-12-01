@@ -8,17 +8,19 @@
 
 **Likely question:** Can someone be paid before accepting? A request does not debit anyone. The payer has to confirm from an account they own. A direct transfer is a separate workflow.
 
-## 02 | Core banking — Chen ER diagram
+## 02 | PayLink — Chen ER diagram
 
-**What to say:** Start at Bank, then follow Maintains to BankAccount. Holds is the many-to-many relationship between User and BankAccount; its joinedAt attribute is stored on the AccountHolder bridge. Invitations are separate because someone can be invited before becoming an owner. Transfers have source and destination account roles and an initiating user.
+**What to say:** Start at Bank, then follow Maintains to BankAccount. AccountHolder connects User to BankAccount and records when each user joined the account. Invitations are separate because someone can be invited before becoming an owner. Follow an account's source or destination connection to Transfer, then follow Has posting to the two ledger entries.
 
 **How to read the symbols:** Orange rectangles are entities, blue ovals are attributes, and green diamonds are relationships. Red numbers are minimum and maximum participation at that entity's end. A solid underline is a primary key. The double rectangle and diamond mark the weak TransferPosting entity and its identifying relationship. Its dashed side attribute distinguishes debit from credit within one transfer; the complete key also needs the transfer ID.
 
 **Likely question:** Does a historical return delete the original? No. It is a separate transfer with its own postings that points back to the original. Each transfer can be linked to at most one other transfer in each of the two return roles.
 
-## 03 | Payments and spending — Chen ER
+**Visual:** [Open the full ER diagram](paylink-chen-er-diagram.png) to zoom in.
 
-**What to say:** User, BankAccount, and Transfer are the same entities as on the core diagram. A saved recipient points to AccountHolder, not merely a username, so its destination must be a real holder-account pair. A request identifies the requester, payer, and destination. Before payment, it has no receipt; if paid, it points to one transfer. A payment receipt cannot satisfy two requests.
+## 03 | Relationships that support payments and spending
+
+**What to say:** Refer back to the full ER diagram. A saved recipient points to AccountHolder, not merely a username, so its destination must be a real holder-account pair. A request identifies the requester, payer, and destination. Before payment, it has no receipt; if paid, it points to one transfer. A payment receipt cannot satisfy two requests.
 
 **How spending is modeled:** A user can classify the same transfer at most once. Category labels live in a single catalog. A monthly budget is identified by the user, the first day of the month, and the category. Saving a budget changes a limit, not the balance.
 

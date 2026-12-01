@@ -5,7 +5,7 @@ author: "Sai Kadamati and Siddhardth"
 
 # Recording readiness
 
-The public app is live at <https://paylink-radiant690s-projects.vercel.app>. Its path is Next.js on Vercel, FastAPI on Render, and the private five-table PostgreSQL schema on Supabase in primary-org/paylink. Nine hosted browser acceptance groups passed on this Mac, including actual committed transfers and zero balance reconciliation differences. The Mac also passed 26 database/API tests and 13 local browser workflow groups. See validation.md for evidence and boundaries.
+The public app is live at <https://paylink-radiant690s-projects.vercel.app>. Its path is Next.js on Vercel, FastAPI on Render, and a private PostgreSQL schema on Supabase in primary-org/paylink. The recording script and test results below describe the five-table midterm release, not the current implementation. See validation.md for the recorded results.
 
 One representative records one video for the team; one representative submits it. The script below is designed for about eight minutes. This duration is a practical suggestion, not a claim about an instructor-imposed limit. Keep the public app and the actual Supabase project visible during the database demo. No real money or bank integrations are involved.
 
@@ -15,7 +15,7 @@ The login page has **Quick test sign-in**: choose **User 1 · Sai** or **User 2 
 
 Submit the video and the deliverables requested by the instructor: application source, the midterm report, database design analysis, editable ER model, and supporting SQL/evidence. The Markdown sources have corresponding PDF, Word, and HTML exports under docs/. The native editable ER source is er-diagram.drawio; er-diagram.mmd and er-diagram.dot are alternate editable sources. A PNG alone is not an editable model.
 
-The source repository is <https://github.com/venkatasai-kadamati/adb_paylink> on main. Validation artifacts distinguish local test fixtures, which were cleaned up, from hosted synthetic recording rows, which remain available. Backup/restore, crash recovery, and production-scale load testing have not been demonstrated.
+The source repository is <https://github.com/venkatasai-kadamati/paylink> on main. Validation artifacts distinguish local test fixtures, which were cleaned up, from hosted synthetic recording rows, which remain available. Backup/restore, crash recovery, and production-scale load testing have not been demonstrated.
 
 # Proposed contribution split
 
