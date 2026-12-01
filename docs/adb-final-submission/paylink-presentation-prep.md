@@ -16,7 +16,7 @@
 
 **Likely question:** Does a historical return delete the original? No. It is a separate transfer with its own postings that points back to the original. Each transfer can be linked to at most one other transfer in each of the two return roles.
 
-**Visual:** [Open the full ER diagram](https://github.com/venkatasai-kadamati/paylink/blob/main/docs/adb-final-submission/paylink-chen-er-diagram.png) to zoom in.
+**Visual:** Open the [bundled ER diagram PNG](paylink-chen-er-diagram.png) to zoom in.
 
 ## 03 | Relationships that support payments and spending
 
