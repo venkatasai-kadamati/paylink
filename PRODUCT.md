@@ -47,8 +47,9 @@ temporary API failures. Do not confuse zero activity with a failed data request.
 
 ## Architecture to preserve
 
-- Next.js App Router and React client workspace; IBM Plex Sans through
-  `next/font`. Shared CSS and existing components remain the implementation base.
+- Next.js App Router and React client workspace; Geist through `next/font`
+  for the owner-requested green theme. Shared CSS and existing
+  components remain the implementation base.
 - Server cookie-presence hint for the initial view; it is not authorization.
   One authenticated `/api/workspace` bootstrap verifies data through the API.
 - Same-origin session reads/logout in Next; other `/api/*` calls use the existing
@@ -83,7 +84,9 @@ latency or unlimited free-plan capacity.
 
 ## Design authority and acceptance
 
-`DESIGN.md` defines the incumbent blue/ink world and its component/state rules.
+`DESIGN.md` defines the owner-requested green reference direction and its
+component/state rules. The new preview awaits his personal visual approval;
+the accepted blue/ink screenshots are historical, not this theme's target.
 The pinned `.agents/skills/impeccable` guidance is the primary design authority;
 Taste contributes supplementary art direction only. The strict reviewer defines
 the single evidence, severity and scoring contract. Preserve observed strengths,

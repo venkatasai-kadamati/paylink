@@ -1,23 +1,25 @@
 :root {
   color-scheme: light;
-  --paper: #f4f6fa;
+  --paper: #f5f7f2;
   --surface: #ffffff;
-  --ink: #17243c;
-  --muted: #59677d;
-  --line: #dce2ec;
-  --accent: #2459d3;
-  --accent-deep: #1844ab;
-  --tint: #edf3ff;
-  --navy: #142d61;
-  --positive: #187052;
+  --ink: #1d291f;
+  --muted: #626d60;
+  --line: #e5eae0;
+  --accent: #42652c;
+  --accent-deep: #2d4c23;
+  --tint: #eef5e7;
+  --action: #b5e877;
+  --action-hover: #a4d961;
+  --balance-surface: #e5f2d7;
+  --positive: #267055;
   --error: #aa2e36;
   --radius: 12px;
-  --focus: #155eef;
-  --focus-width: 2px;
-  --focus-offset: 2px;
-  --chart-in: #208064;
-  --field-border: #7e8a9d;
-  --field-surface: #f7f9fc;
+  --focus-fill: #2a432b;
+  --focus-ink: #ffffff;
+  --chart-in: #238467;
+  --chart-out: #729b36;
+  --field-border: #7f8d76;
+  --field-surface: #f7f9f4;
   --font-input: 16px;
   --control-height: 48px;
   --field-height: 50px;
@@ -75,9 +77,8 @@ select,
 summary {
   -webkit-tap-highlight-color: transparent;
 }
-:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+:focus {
+  outline: none;
 }
 h1,
 h2,
@@ -92,11 +93,11 @@ h3 {
   font-weight: 600;
 }
 h1 {
-  font-size: clamp(28px, 2.5vw, 36px);
+  font-size: clamp(26px, 2.2vw, 30px);
   letter-spacing: -0.035em;
 }
 h2 {
-  font-size: 21px;
+  font-size: 19px;
   letter-spacing: -0.025em;
 }
 h3 {
@@ -107,7 +108,7 @@ svg {
   flex-shrink: 0;
 }
 small {
-  font-size: 14px;
+  font-size: 15px;
 }
 .muted,
 .optional {
@@ -115,7 +116,7 @@ small {
 }
 .mono {
   font-family: ui-monospace, monospace;
-  font-size: 13px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .sr-only {
@@ -152,9 +153,8 @@ small {
   clip-path: none;
   white-space: normal;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--accent);
-  outline-offset: -4px;
+  background: var(--focus-fill);
+  color: var(--focus-ink);
   font-weight: 600;
 }
 .app-shell:has(> .skip-link:focus) .topbar,
@@ -175,19 +175,19 @@ small {
   padding: 11px 19px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.4;
 }
 .button.primary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--action);
+  color: var(--ink);
 }
 .button.primary:hover:not(:disabled) {
-  background: var(--accent-deep);
+  background: var(--action-hover);
 }
 .button.secondary {
-  border-color: #c8d1df;
-  background: var(--surface);
+  border-color: var(--line);
+  background: var(--field-surface);
 }
 .button.secondary:hover:not(:disabled),
 .button.ghost:hover,
@@ -197,7 +197,7 @@ small {
 .button.small {
   min-height: 44px;
   padding: 9px 14px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .button.full {
   width: 100%;
@@ -206,7 +206,7 @@ small {
   min-height: 44px;
   padding: 8px 2px;
   color: var(--accent);
-  font-size: 15px;
+  font-size: 16px;
   text-align: left;
 }
 .text-button:hover {
@@ -223,9 +223,9 @@ small {
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  font-size: 27px;
-  letter-spacing: -0.06em;
+  gap: 10px;
+  font-size: 24px;
+  letter-spacing: -0.045em;
   font-weight: 650;
 }
 .logo-mark {
@@ -233,9 +233,9 @@ small {
   place-items: center;
   width: 37px;
   height: 37px;
-  background: var(--accent);
-  color: #fff;
-  border-radius: 10px;
+  background: var(--action);
+  color: var(--accent-deep);
+  border-radius: 9px;
 }
 .pill,
 .ownership-tag {
@@ -243,7 +243,7 @@ small {
   align-items: center;
   padding: 3px 9px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   background: var(--tint);
   color: var(--accent-deep);
@@ -269,7 +269,7 @@ small {
 label {
   display: block;
   margin: 20px 0 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
 }
 label > input,
@@ -293,23 +293,23 @@ select {
   line-height: 1.5;
 }
 input::placeholder {
-  color: #65748b;
+  color: #667260;
   opacity: 1;
 }
 input:hover,
 select:hover {
-  border-bottom-color: #6f83a3;
+  border-bottom-color: #67765c;
 }
 .optional {
   margin-left: 4px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 400;
 }
 .field-hint,
 .form-footnote,
 .shared-account-note {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -331,9 +331,9 @@ select:hover {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #e8eefb;
-  color: #30579a;
-  font-size: 14px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 15px;
   font-weight: 600;
 }
 .section-heading {
@@ -346,7 +346,7 @@ select:hover {
 .section-heading p {
   margin-top: 5px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 16px;
 }
 .section-actions {
   display: flex;
@@ -360,7 +360,7 @@ select:hover {
   color: var(--muted);
 }
 .empty svg {
-  color: #5f7cab;
+  color: var(--muted);
 }
 .empty h3 {
   color: var(--ink);
@@ -404,7 +404,7 @@ select:hover {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #12234080;
+  background: #1b2e224d;
   backdrop-filter: blur(3px);
 }
 .modal-backdrop:not([open]) { display: none; }
@@ -418,7 +418,7 @@ select:hover {
   background: var(--surface);
   border-radius: 16px;
   border: 1px solid var(--line);
-  box-shadow: 0 24px 80px #10234426;
+  box-shadow: 0 24px 80px #1b2e221a;
 }
 .modal:focus {
   outline: none;
@@ -464,7 +464,7 @@ select:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--muted);
 }
 .transfer-steps li > span {
@@ -474,15 +474,15 @@ select:hover {
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 14px;
 }
 .transfer-steps [aria-current="step"] {
   color: var(--accent-deep);
   font-weight: 600;
 }
 .transfer-steps [aria-current="step"] > span {
-  background: var(--accent);
-  color: white;
+  background: var(--action);
+  color: var(--ink);
   border-color: var(--accent);
 }
 .transfer-steps .complete > span {
@@ -491,17 +491,17 @@ select:hover {
 }
 .amount-input.invalid {
   border-color: var(--error);
-  box-shadow: 0 0 0 1px var(--error);
+  background: #fff1f1;
 }
 .field-error {
   color: var(--error);
-  font-size: 14px;
+  font-size: 15px;
   margin: 8px 0 0;
 }
 .transfer-confirm-note {
   color: var(--muted);
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
   margin: 16px 0 0;
 }
 .transfer-modal .review-amount {
@@ -528,7 +528,7 @@ fieldset.pending-fields {
     flex-direction: column;
     text-align: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .transfer-steps li > span {
     flex-basis: auto;
@@ -588,7 +588,7 @@ fieldset.pending-fields {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   text-transform: capitalize;
 }
 .recipient-meta {
@@ -600,7 +600,7 @@ fieldset.pending-fields {
   margin-top: 12px;
 }
 .transfer-account-detail strong {
-  font-size: 15px;
+  font-size: 16px;
 }
 .transfer-account-icon {
   color: var(--accent);
@@ -625,8 +625,7 @@ fieldset.pending-fields {
   margin-top: 8px;
 }
 .amount-input:focus-within {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+  background: var(--tint);
 }
 .amount-input > span {
   font-size: 26px;
@@ -649,7 +648,7 @@ fieldset.pending-fields {
 }
 .amount-input small {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--muted);
 }
 .session-notice {
@@ -660,7 +659,7 @@ fieldset.pending-fields {
   color: var(--ink);
   padding: 8px 16px;
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
 }
 .review-amount,
 .receipt-amount {
@@ -683,7 +682,7 @@ fieldset.pending-fields {
   gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--line);
-  font-size: 15px;
+  font-size: 16px;
 }
 .receipt-list dt {
   flex-shrink: 0;
@@ -700,11 +699,11 @@ fieldset.pending-fields {
   align-items: flex-start;
   gap: 10px;
   padding: 15px;
-  border: 1px solid #cddbf7;
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--tint);
-  font-size: 14px;
-  color: #31507c;
+  font-size: 15px;
+  color: var(--accent-deep);
 }
 .info-note > span {
   min-width: 0;
@@ -729,7 +728,7 @@ fieldset.pending-fields {
   padding: 16px;
   background: var(--paper);
   border-radius: var(--radius-control);
-  font-size: 14px;
+  font-size: 15px;
 }
 .receipt-mini span {
   display: block;
@@ -743,20 +742,17 @@ fieldset.pending-fields {
   gap: 12px;
   padding: 10px 16px;
   max-width: calc(100vw - 48px);
-  background: var(--navy);
+  background: var(--ink);
   color: #fff;
   border-radius: 10px;
-  box-shadow: 0 8px 32px #152d6133;
-  font-size: 15px;
+  box-shadow: 0 8px 32px #1b2e2226;
+  font-size: 16px;
 }
 .toast button {
   display: grid;
   place-items: center;
   min-width: 44px;
   min-height: 44px;
-}
-.toast button:focus-visible {
-  outline-color: #fff;
 }
 
 /* PayBot is a read-only side sheet, not a floating marketing widget. */
@@ -779,7 +775,7 @@ fieldset.pending-fields {
   grid-template-rows: auto 1fr auto;
 }
 .paybot-panel::backdrop {
-  background: #12234070;
+  background: #1b2e2259;
 }
 .paybot-panel > header {
   display: flex;
@@ -793,14 +789,14 @@ fieldset.pending-fields {
 .paybot-log > p {
   margin-top: 7px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-log {
   min-height: 0;
   padding: 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #f8faff;
+  background: var(--field-surface);
 }
 .paybot-prompts {
   display: grid;
@@ -815,10 +811,10 @@ fieldset.pending-fields {
   min-height: 46px;
   padding: 10px 14px;
   text-align: left;
-  border: 1px solid #c9d5e8;
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-prompts button:hover {
   background: var(--tint);
@@ -830,7 +826,7 @@ fieldset.pending-fields {
 }
 .paybot-message > strong {
   color: var(--accent-deep);
-  font-size: 14px;
+  font-size: 15px;
 }
 .paybot-message p {
   margin-top: 7px;
@@ -839,7 +835,7 @@ fieldset.pending-fields {
 }
 .paybot-rows {
   margin: 10px 0 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 .paybot-rows > div {
   display: grid;
@@ -908,7 +904,7 @@ fieldset.pending-fields {
     text-align: left;
   }
   .receipt-list > div {
-    font-size: 14px;
+    font-size: 15px;
   }
   .receipt-list dd {
     max-width: 65%;
@@ -939,7 +935,57 @@ fieldset.pending-fields {
   }
 }
 
-::selection { background: #cbdcff; color: var(--ink); }
+::selection { background: var(--action); color: var(--ink); }
 input, select, textarea { caret-color: var(--accent); }
-.button.primary:active:not(:disabled) { background: #123781; }
-.button.secondary:active:not(:disabled) { background: #dce8ff; }
+.button.primary:active:not(:disabled) { background: #1a3014; }
+.button.secondary:active:not(:disabled) { background: #e3eed8; }
+
+/* Readability layer: solid high-contrast actions, white fields with full borders,
+   and field focus that keeps entered text dark and legible. */
+:root {
+  --field-border: #6f7d68;
+  --field-surface: #ffffff;
+  --primary-fill: #24401d;
+  --primary-hover: #1a3014;
+  --field-focus-fill: #e9f4dc;
+}
+.button { font-size: 16px; letter-spacing: 0; }
+.button.small { font-size: 15px; }
+.button.primary { background: var(--primary-fill); color: #ffffff; }
+.button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+.button.secondary { border-color: #b4c0ac; background: #ffffff; color: var(--ink); }
+label { font-weight: 600; color: var(--ink); }
+input, select, textarea {
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+}
+input:hover, select:hover, textarea:hover { border-color: #4f5c49; }
+input::placeholder, textarea::placeholder { color: #5f6b59; }
+html:root :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible {
+  background: var(--field-focus-fill);
+  color: var(--ink);
+  caret-color: var(--ink);
+  border-color: var(--primary-fill);
+  box-shadow: inset 0 0 0 1px var(--primary-fill);
+}
+html:root .amount-input:has(input:focus-visible) {
+  background: var(--field-focus-fill);
+  color: var(--ink);
+  border-color: var(--primary-fill);
+  box-shadow: inset 0 0 0 1px var(--primary-fill);
+}
+html:root .amount-input:has(input:focus-visible) :is(span, input, small, b) {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+html:root .button.primary:focus-visible,
+html:root .button.primary:focus-visible * {
+  background: var(--action);
+  color: var(--ink);
+}
+html:root .button.primary:focus-visible * { background: transparent; }
+.amount-input { border: 1px solid var(--field-border); border-radius: 10px; background: #ffffff; }
+.amount-input > span { color: #4f5c49; }
