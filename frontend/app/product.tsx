@@ -630,13 +630,14 @@ export function CategoryTotals({ hidden, version }: { hidden: boolean; version: 
       <dl className="receipt-list">
         {items.map(item => <div key={item.code}><dt>{item.label}</dt><dd>{hidden ? "••••••" : money(item.total_cents)}</dd></div>)}
       </dl>}
+    <MonthlyBudgets hidden={hidden} version={version} />
   </details>;
 }
 
 type BudgetCategory = { code: string; label: string; spent_cents: number; limit_cents: number | null };
 type Budgets = { month_start: string; categories: BudgetCategory[] };
 
-export function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number }) {
+function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: number }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Budgets>();
   const [selected, setSelected] = useState("food");
@@ -662,10 +663,15 @@ export function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: 
     setError("");
     setStatus("");
     try {
-      await api("/spending-budgets", { category_code: selected, month_start: data.month_start, limit_cents: limit });
+      const saved = await api<{ limit_cents: number | null }>("/spending-budgets", {
+        category_code: selected, month_start: data.month_start, limit_cents: limit,
+      });
+      setData(previous => previous?.month_start === data.month_start ? {
+        ...previous,
+        categories: previous.categories.map(item => item.code === selected ? { ...item, limit_cents: saved.limit_cents } : item),
+      } : previous);
       setStatus(limit === null ? "Budget removed." : "Budget saved.");
       setAmount("");
-      setData(await api<Budgets>("/spending-budgets"));
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -682,11 +688,12 @@ export function MonthlyBudgets({ hidden, version }: { hidden: boolean; version: 
       </p>
       <dl className="receipt-list">
         {data.categories.map(item => {
-          const remaining = item.limit_cents === null ? null : item.limit_cents - item.spent_cents;
+          const limit = item.limit_cents;
+          const remaining = limit === null ? 0 : limit - item.spent_cents;
           return <div key={item.code}><dt>{item.label}</dt>
             <dd>{hidden ? "••••••" :
-              <>{money(item.spent_cents)} spent{remaining === null ? " · No limit set" :
-                <> of {money(item.limit_cents!)} · {remaining === 0 ? "Limit reached" :
+              <>{money(item.spent_cents)} spent{limit === null ? " · No limit set" :
+                <> of {money(limit)} · {remaining === 0 ? "Limit reached" :
                   remaining < 0 ? money(-remaining) + " over" : money(remaining) + " left"}</>}</>}
             </dd>
           </div>;
