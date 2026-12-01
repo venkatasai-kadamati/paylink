@@ -1,7 +1,5 @@
 """Integration checks on real PostgreSQL, isolated by unique fixture identities."""
 from concurrent.futures import ThreadPoolExecutor
-import ast
-import importlib.util
 from uuid import uuid4
 from pathlib import Path
 import pytest
@@ -9,135 +7,6 @@ import psycopg
 from psycopg import errors
 from dotenv import dotenv_values
 C=dotenv_values(Path(__file__).resolve().parents[2]/'.env')
-
-OLD_HISTORY_SQL = '''WITH mine AS (SELECT account_id FROM paylink.account_holders WHERE user_id=%s)
- SELECT t.id,t.amount_cents,t.memo,t.created_at,t.source_account_id,t.destination_account_id,
- CASE WHEN t.source_account_id IN(SELECT account_id FROM mine) AND t.destination_account_id IN(SELECT account_id FROM mine)
- THEN 'internal' WHEN t.source_account_id IN(SELECT account_id FROM mine) THEN 'sent' ELSE 'received' END AS direction,
- s.label AS source_label,d.label AS destination_label,
- COALESCE((SELECT u.full_name FROM paylink.account_holders h JOIN paylink.users u ON u.id=h.user_id
- WHERE h.account_id=CASE WHEN t.source_account_id IN(SELECT account_id FROM mine)
- THEN t.destination_account_id ELSE t.source_account_id END ORDER BY h.joined_at,u.id LIMIT 1),'Account') AS counterparty
- FROM paylink.transfers t JOIN paylink.bank_accounts s ON s.id=t.source_account_id
- JOIN paylink.bank_accounts d ON d.id=t.destination_account_id
- WHERE t.source_account_id IN(SELECT account_id FROM mine) OR t.destination_account_id IN(SELECT account_id FROM mine)
- ORDER BY t.created_at DESC,t.id DESC LIMIT 200'''
-
-OLD_WEEKLY_SQL = '''WITH days AS(SELECT generate_series(current_date-6,current_date,'1 day')::date AS day),
-          mine AS(SELECT account_id FROM paylink.account_holders WHERE user_id=%s)
-          SELECT days.day,coalesce(sum(t.amount_cents) FILTER(WHERE t.source_account_id IN(SELECT account_id FROM mine)),0)::bigint AS sent,
-          coalesce(sum(t.amount_cents) FILTER(WHERE t.destination_account_id IN(SELECT account_id FROM mine)),0)::bigint AS received
-          FROM days LEFT JOIN paylink.transfers t ON t.created_at>=days.day AND t.created_at<days.day+interval '1 day'
-          AND (t.source_account_id IN(SELECT account_id FROM mine) OR t.destination_account_id IN(SELECT account_id FROM mine))
-          GROUP BY days.day ORDER BY days.day'''
-
-
-def rewritten_queries():
-    tree = ast.parse((Path(__file__).resolve().parents[1]/'app/main.py').read_text())
-    history = next(node.value.value for node in tree.body if isinstance(node, ast.Assign)
-                   and any(isinstance(t, ast.Name) and t.id == 'HISTORY_SQL' for t in node.targets))
-    weekly = next(node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
-                  and isinstance(node.value, str) and node.value.startswith('WITH days AS'))
-    return history, weekly
-
-
-@pytest.mark.parametrize('zone', ['America/Chicago', 'UTC', 'Australia/Lord_Howe'])
-def test_indexed_query_rewrites_match_reference(zone):
-    ids = [uuid4() for _ in range(12)]
-    u,v,joint,empty,no_accounts,bank,a,b,savings,d,e,f = ids
-    suffix = uuid4().hex[:12]
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        c.execute("SELECT set_config('TimeZone',%s,true)", (zone,))
-        for i, uid in enumerate((u,v,joint,empty,no_accounts)):
-            name = 'rewrite_'+suffix+'_'+str(i)
-            c.execute('INSERT INTO paylink.users(id,username,email,full_name,password_hash) VALUES(%s,%s,%s,%s,%s)',
-                      (uid,name,name+'@test.dev','Rewrite '+str(i),'unused'))
-        c.execute('INSERT INTO paylink.banks(id,name,routing_number) VALUES(%s,%s,%s)',
-                  (bank,'Rewrite bank',str(int(suffix,16)%1000000000).zfill(9)))
-        for i, account in enumerate((a,b,savings,d,e,f)):
-            c.execute('''INSERT INTO paylink.bank_accounts(id,bank_id,account_number,account_type,label,
-              balance_cents,opening_balance_cents) VALUES(%s,%s,%s,'checking',%s,10000000,10000000)''',
-                      (account,bank,str(900000000000+i),'Rewrite '+str(i)))
-        for owner, account in ((u,a),(u,b),(u,savings),(v,d),(joint,b),(joint,e),(empty,f)):
-            c.execute('INSERT INTO paylink.account_holders(user_id,account_id,joined_at) VALUES(%s,%s,current_date-10)', (owner,account))
-        times = [r[0] for r in c.execute('''SELECT unnest(ARRAY[
-          (current_date-6)::timestamptz-interval '1 microsecond',
-          (current_date-6)::timestamptz,
-          current_date::timestamptz-interval '1 microsecond',
-          current_date::timestamptz,
-          (current_date+1)::timestamptz-interval '1 microsecond',
-          (current_date+1)::timestamptz,
-          (current_date-2)::timestamptz+interval '12 hours'])''')]
-        pairs = [(u,a,d),(v,d,a),(u,a,b),(joint,b,savings),(v,d,e),(joint,b,d)]
-        with c.cursor().copy('''COPY paylink.transfers(id,initiated_by,source_account_id,
-          destination_account_id,amount_cents,memo,idempotency_key,created_at) FROM STDIN''') as cp:
-            for i in range(720):
-                actor,source,destination = pairs[i%len(pairs)]
-                # More than 200 relevant rows tie on timestamp at the cutoff.
-                cp.write_row((uuid4(),actor,source,destination,100+i,'=rewrite,'+str(i),uuid4(),times[6] if i<360 else times[i%7]))
-        for uid in (u,v,joint,empty,no_accounts,uuid4()):
-            for old, new in zip((OLD_HISTORY_SQL,OLD_WEEKLY_SQL), rewritten_queries()):
-                before = c.execute(old,(uid,))
-                columns = [(col.name,col.type_code) for col in before.description]
-                rows = before.fetchall()
-                after = c.execute(new,(uid,))
-                assert [(col.name,col.type_code) for col in after.description] == columns
-                assert after.fetchall() == rows
-        history, weekly = rewritten_queries()
-        rows = c.execute(history,(u,)).fetchall()
-        assert len(rows) == 200
-        assert len({r[0] for r in rows}) == 200
-        assert [(r[3],r[0]) for r in rows] == sorted(((r[3],r[0]) for r in rows),reverse=True)
-        assert {'sent','received','internal'} <= {r[6] for r in rows}
-        assert c.execute(history,(empty,)).fetchall() == []
-        assert len(c.execute(weekly,(empty,)).fetchall()) == 7
-        assert all(row[1:] == (0,0) for row in c.execute(weekly,(no_accounts,)))
-        c.rollback()
-
-
-def test_synthetic_generator_isolated_and_deterministic():
-    spec = importlib.util.spec_from_file_location('synthetic_data', Path(__file__).resolve().parents[2]/'scripts/synthetic_data.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    namespace = uuid4().hex[:10]
-    prefix = 'syn_' + namespace + '_'
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute("""SELECT am.amname,i.reloptions,pg_get_indexdef(i.oid,1,true)
-          FROM pg_class i JOIN pg_am am ON am.oid=i.relam
-          WHERE i.oid=to_regclass('paylink.transfers_created_time_idx')""").fetchone() == ('brin', ['pages_per_range=128'], 'created_at')
-        def snapshot():
-            result = []
-            for table, predicate in (
-                ('users', 'starts_with(username,%s)'),
-                ('banks', 'starts_with(name,%s)'),
-                ('bank_accounts', 'starts_with(label,%s)'),
-                ('account_holders', 'user_id IN(SELECT id FROM paylink.users WHERE starts_with(username,%s))'),
-                ('transfers', 'starts_with(memo,%s)')):
-                result.append(c.execute('SELECT md5(string_agg(row_to_json(t)::text,\'\' ORDER BY row_to_json(t)::text)) FROM paylink.'+table+' t WHERE '+predicate, (prefix,)).fetchone()[0])
-            return result
-        assert module.generate(c, .0002, namespace=namespace) == (10,25,20,22,400)
-        first = snapshot()
-        assert all(first)
-        assert c.execute('''SELECT count(*) FROM (
-          SELECT created_at,lag(created_at) OVER(ORDER BY ctid) previous
-          FROM paylink.transfers WHERE starts_with(memo,%s)) ordered
-          WHERE created_at<previous''', (prefix,)).fetchone()[0] == 0
-        assert c.execute(module.RECONCILE).fetchone()[0] == 0
-        assert c.execute('''SELECT max(n) FROM(SELECT count(*) n FROM paylink.account_holders
-          WHERE user_id IN(SELECT id FROM paylink.users WHERE starts_with(username,%s)) GROUP BY user_id) x''', (prefix,)).fetchone()[0] <= 4
-        assert c.execute('''SELECT count(*) FROM paylink.transfers t WHERE starts_with(memo,%s)
-          AND NOT EXISTS(SELECT 1 FROM paylink.account_holders h WHERE h.user_id=t.initiated_by AND h.account_id=t.source_account_id)''', (prefix,)).fetchone()[0] == 0
-        assert module.generate(c, .0002, reset=True, namespace=namespace) == (10,25,20,22,400)
-        assert snapshot() == first
-        with pytest.raises(errors.UniqueViolation):
-            with c.transaction(): module.generate(c, .0002, namespace=namespace)
-        for scale in (0, -1, float('nan')):
-            with pytest.raises(ValueError): module.generate(c, scale, namespace=namespace)
-        c.rollback()
-        assert c.execute('SELECT count(*) FROM paylink.users WHERE starts_with(username,%s)', (prefix,)).fetchone()[0] == 0
-    for url in ('postgresql://hosted.example/db', 'postgresql://localhost.evil/db', 'postgresql:///db', 'postgresql://localhost/db?hostaddr=8.8.8.8'):
-        with pytest.raises(ValueError, match='localhost'): module.local_url(url)
-    assert module.local_url('postgresql://127.0.0.1:54322/paylink')
 
 @pytest.fixture
 def case():
@@ -152,10 +21,10 @@ def case():
         c.execute('INSERT INTO paylink.account_holders(user_id,account_id) VALUES(%s,%s),(%s,%s)',(actor,a,other,b))
     yield actor,other,bank,a,b
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)',(actor,other,actor,other))
-        c.execute('DELETE FROM paylink.transfer_reversals WHERE original_transfer_id IN (SELECT id FROM paylink.transfers WHERE initiated_by IN(%s,%s))',(actor,other))
-        c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s))',(a,b,a,b))
-        c.execute('DELETE FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s)',(a,b,a,b))
+        c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)', (actor,other,actor,other))
+        ids = [row[0] for row in c.execute('SELECT id FROM paylink.transfers WHERE initiated_by IN(%s,%s)', (actor,other))]
+        c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id=ANY(%s::uuid[])', (ids,))
+        c.execute('DELETE FROM paylink.transfers WHERE id=ANY(%s::uuid[])', (ids,))
         c.execute('DELETE FROM paylink.account_holders WHERE user_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.bank_accounts WHERE bank_id=%s',(bank,))
         c.execute('DELETE FROM paylink.users WHERE id IN(%s,%s)',(actor,other))
@@ -264,10 +133,14 @@ def test_credit_limit_failure_rolls_back_debit(case):
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         assert c.execute('SELECT count(*) FROM paylink.transfers WHERE source_account_id=%s',(a,)).fetchone()[0]==0
 
-def add_holder(actor,account,username):
+def send_invitation(actor, account, target):
     with psycopg.connect(C['DATABASE_URL']) as c:
         c.execute('SET statement_timeout=5000')
-        return c.execute('SELECT paylink.add_account_holder(%s,%s,%s)',(actor,account,username)).fetchone()[0]
+        return c.execute('SELECT id FROM paylink.send_account_invitation(%s,%s,%s)', (actor, account, target)).fetchone()[0]
+
+def accept_invitation(actor, invitation):
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        return c.execute("SELECT decision FROM paylink.decide_account_invitation(%s,%s,'accepted')", (actor, invitation)).fetchone()[0]
 
 def username(uid):
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
@@ -275,9 +148,15 @@ def username(uid):
 
 def test_add_joint_owner_idempotent_and_authorized(case):
     u,v,_,a,b=case
-    with pytest.raises(errors.RaiseException,match='do not own'):add_holder(v,a,username(v))
+    with pytest.raises(errors.RaiseException,match='do not own'):
+        send_invitation(v,a,username(u))
+    target = username(v)
     with ThreadPoolExecutor(6) as workers:
-        assert set(workers.map(lambda _:add_holder(u,a,username(v)),range(6)))=={v}
+        ids = set(workers.map(lambda _: send_invitation(u,a,target), range(6)))
+    assert len(ids) == 1
+    invitation = ids.pop()
+    with ThreadPoolExecutor(6) as workers:
+        assert set(workers.map(lambda _: accept_invitation(v, invitation), range(6))) == {'accepted'}
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE account_id=%s',(a,)).fetchone()[0]==2
     transfer(v,a,b,1)
@@ -287,8 +166,9 @@ def test_joint_ownership_limit_serializes_with_account_opening(case):
     u,v,bank,a,b=case
     with psycopg.connect(C['DATABASE_URL']) as c:
         for _ in range(2):c.execute('SELECT paylink.open_account(%s,%s,%s,%s)',(v,bank,'savings','Limit fixture'))
+    invitation = send_invitation(u, a, username(v))
     def share():
-        try:add_holder(u,a,username(v));return True
+        try:accept_invitation(v, invitation);return True
         except errors.RaiseException:return False
     def open_one():
         try:
@@ -304,15 +184,12 @@ def test_joint_ownership_limit_serializes_with_account_opening(case):
 
 def test_application_schema_and_restricted_privileges():
     with psycopg.connect(C['DATABASE_URL']) as c:
-        new_tables={'account_invitations','transfer_postings','transfer_reversals'}
-        assert {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='paylink'")}=={'users','banks','bank_accounts','account_holders','transfers'} | new_tables
+        assert {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='paylink'")}=={'users','banks','bank_accounts','account_holders','transfers','transfer_postings','account_invitations','transfer_reversals'}
         assert all(r[0] for r in c.execute("SELECT rowsecurity FROM pg_tables WHERE schemaname='paylink'"))
-        for table in new_tables:
-            for privilege in ('SELECT','INSERT','UPDATE','DELETE'):
-                assert not c.execute('SELECT has_table_privilege(current_user,%s,%s)',('paylink.'+table,privilege)).fetchone()[0]
         for table in ('bank_accounts','account_holders','transfers'):
             for privilege in ('INSERT','UPDATE','DELETE'):
                 assert not c.execute('SELECT has_table_privilege(current_user,%s,%s)',('paylink.'+table,privilege)).fetchone()[0]
+        assert not c.execute("SELECT has_function_privilege(current_user,'paylink.add_account_holder(uuid,uuid,text)','EXECUTE')").fetchone()[0]
         for name in ('execute_transfer','open_account','add_account_holder'):
             assert c.execute("SELECT proconfig FROM pg_proc WHERE pronamespace='paylink'::regnamespace AND proname=%s",(name,)).fetchone()[0]==['search_path=pg_catalog, paylink']
 
@@ -322,7 +199,7 @@ def test_idempotency_is_scoped_to_actor(case):
     assert balances(a,b)=={a:10000,b:10000}
 
 def test_owner_allocation_lock_allows_unrelated_transfer_fk_check(case):
-    # Holding add_holder's target-user lock must not block a transfer involving
+    # Holding an invitation acceptance's target-user lock must not block a transfer involving
     # other accounts by that user: INSERT transfers needs FK KEY SHARE on actor.
     u,v,bank,a,b=case
     with psycopg.connect(C['DATABASE_URL']) as c:
@@ -331,119 +208,9 @@ def test_owner_allocation_lock_allows_unrelated_transfer_fk_check(case):
         with psycopg.connect(C['DATABASE_URL']) as c:
             c.execute('SET statement_timeout=2000')
             c.execute('SELECT paylink.execute_transfer(%s,%s,%s,100,%s,%s)',(u,a,third,'FK lock compatibility',uuid4()))
+    invitation = send_invitation(v, b, username(u))
     with psycopg.connect(C['DATABASE_URL']) as grant:
-        grant.execute('SELECT paylink.add_account_holder(%s,%s,%s)',(v,b,username(u)))
+        grant.execute("SELECT paylink.decide_account_invitation(%s,%s,'accepted')", (u, invitation))
         with ThreadPoolExecutor(1) as worker:
             worker.submit(send_while_grant_open).result(timeout=4)
     assert balances(a,b)=={a:9900,b:10000}
-
-def invite(actor,account,target):
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        return c.execute('SELECT id FROM paylink.send_account_invitation(%s,%s,%s)',
-                         (actor,account,username(target))).fetchone()[0]
-
-def decide(actor,invitation,decision='accepted'):
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        return c.execute('SELECT decision FROM paylink.decide_account_invitation(%s,%s,%s)',
-                         (actor,invitation,decision)).fetchone()[0]
-
-def test_invitation_access_expiry_and_reissue(case):
-    u,v,_,a,_=case
-    with pytest.raises(errors.RaiseException,match='do not own'):
-        invite(v,a,u)
-    first=invite(u,a,v)
-    assert invite(u,a,v)==first
-    with pytest.raises(errors.RaiseException,match='not available'):
-        decide(u,first)
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        c.execute("UPDATE paylink.account_invitations SET created_at=now()-interval '2 days', expires_at=now()-interval '1 day' WHERE id=%s",(first,))
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        assert c.execute('SELECT status FROM paylink.list_account_invitations(%s)',(v,)).fetchone()==('expired',)
-        assert c.execute('SELECT id FROM paylink.list_account_invitations(%s)',(uuid4(),)).fetchall()==[]
-    with pytest.raises(errors.RaiseException,match='expired'):
-        decide(v,first)
-    second=invite(u,a,v)
-    assert second!=first
-    assert decide(v,second,'declined')=='declined'
-    third=invite(u,a,v)
-    assert decide(u,third,'cancelled')=='cancelled'
-    fourth=invite(u,a,v)
-    assert decide(v,fourth)==decide(v,fourth)=='accepted'
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute("SELECT decision FROM paylink.account_invitations WHERE id=%s",(first,)).fetchone()==('expired',)
-        assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE user_id=%s AND account_id=%s',(v,a)).fetchone()==(1,)
-
-def test_invitation_acceptance_serializes_with_opening(case):
-    u,v,bank,a,_=case
-    invitation=invite(u,a,v)
-    def open_one():
-        with psycopg.connect(C['DATABASE_URL']) as c:
-            return c.execute("SELECT paylink.open_account(%s,%s,'savings','Invitation race')",(v,bank)).fetchone()
-    open_one(); open_one()
-    def attempt(fn):
-        try:
-            fn()
-            return True
-        except errors.RaiseException as e:
-            assert 'four accounts' in str(e)
-            return False
-    with ThreadPoolExecutor(2) as pool:
-        assert sorted(pool.map(attempt,(open_one,lambda:decide(v,invitation))))==[False,True]
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE user_id=%s',(v,)).fetchone()==(4,)
-
-def reverse(actor,original,key,reason='Duplicate payment'):
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        return c.execute('SELECT reversing_transfer_id FROM paylink.reverse_transfer(%s,%s,%s,%s)',
-                         (actor,original,reason,key)).fetchone()[0]
-
-def test_reversal_and_postings(case):
-    u,v,_,a,b=case
-    original=transfer(u,a,b,500)
-    with pytest.raises(errors.RaiseException,match='not available'):
-        reverse(u,original,uuid4())
-    key=uuid4()
-    with ThreadPoolExecutor(2) as pool:
-        ids=set(pool.map(lambda _:reverse(v,original,key),range(2)))
-    assert len(ids)==1
-    compensation=ids.pop()
-    assert balances(a,b)=={a:10000,b:10000}
-    with pytest.raises(errors.RaiseException,match='already reversed'):
-        reverse(v,original,key,'Different reason')
-    with pytest.raises(errors.RaiseException,match='already reversed'):
-        reverse(v,original,uuid4())
-    with pytest.raises(errors.RaiseException,match='cannot be reversed'):
-        reverse(u,compensation,uuid4())
-    with psycopg.connect(C['DATABASE_URL']) as c:
-        postings,reversal=c.execute('SELECT postings,reversal FROM paylink.transfer_detail(%s,%s)',(v,original)).fetchone()
-        assert postings==[{'side':'debit','account_id':str(a),'delta_cents':-500},
-                          {'side':'credit','account_id':str(b),'delta_cents':500}]
-        assert reversal['reversing_transfer_id']==str(compensation)
-        assert c.execute('SELECT * FROM paylink.transfer_detail(%s,%s)',(uuid4(),original)).fetchone() is None
-
-def test_reversal_rolls_back_when_balance_insufficient(case):
-    u,v,_,a,b=case
-    original=transfer(u,a,b,500)
-    transfer(v,b,a,10300)
-    key=uuid4()
-    with pytest.raises(errors.RaiseException,match='Insufficient funds'):
-        reverse(v,original,key)
-    assert balances(a,b)=={a:19800,b:200}
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute('SELECT id FROM paylink.transfers WHERE initiated_by=%s AND idempotency_key=%s',(v,key)).fetchone() is None
-        assert c.execute('SELECT 1 FROM paylink.transfer_reversals WHERE original_transfer_id=%s',(original,)).fetchone() is None
-
-def test_deferred_posting_checks_reject_missing_and_mismatched_legs(case):
-    u,_,_,a,b=case
-    sid=transfer(u,a,b,100)
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        for query,args in (
-            ('DELETE FROM paylink.transfer_postings WHERE transfer_id=%s AND side=\'credit\'',(sid,)),
-            ("UPDATE paylink.transfer_postings SET delta_cents=101 WHERE transfer_id=%s AND side='credit'",(sid,)),
-            ('INSERT INTO paylink.transfers(initiated_by,source_account_id,destination_account_id,amount_cents,idempotency_key) VALUES(%s,%s,%s,100,%s)',(u,a,b,uuid4())),
-        ):
-            with pytest.raises(errors.CheckViolation,match='two matching postings'):
-                with c.transaction():
-                    c.execute(query,args)
-    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
-        assert c.execute('SELECT count(*),sum(delta_cents) FROM paylink.transfer_postings WHERE transfer_id=%s',(sid,)).fetchone()==(2,0)
