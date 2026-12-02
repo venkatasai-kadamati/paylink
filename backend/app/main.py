@@ -653,6 +653,8 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
     kind, value = paybot.understand(body.question)
     if kind in paybot.GUIDES or (kind == 'lookup' and value is None):
         return {'answer': paybot.LocalProvider().answer(body.question, 'lookup_help' if kind == 'lookup' else kind, None)}
+    engine = paybot.provider()
+    recent_activity = None
     with pool.connection() as conn:
         conn.execute('SET TRANSACTION READ ONLY')
         uid = user['id']
@@ -674,13 +676,16 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
         else:
             rows = conn.execute(HISTORY_SQL, (uid,)).fetchall()
             facts = paybot.counterparty_facts(rows) if kind == 'counterparties' else [paybot.transfer_facts(row, tz) for row in rows[:5]]
-    engine = paybot.provider()
-    answer = engine.answer(body.question, kind, facts)
+            if kind == 'recent' and isinstance(engine, paybot.GroqProvider):
+                recent_activity = paybot.groq_recent_activity(rows, tz)
+    answer = (engine.answer(body.question, kind, facts, recent_activity=recent_activity)
+              if isinstance(engine, paybot.GroqProvider) else engine.answer(body.question, kind, facts))
     display = paybot.answer_display(kind, facts)
     if display and answer != paybot.LocalProvider().answer(body.question, kind, facts):
         display['summary'] = answer
-    return {'answer': answer, 'display': display,
-            'provider': 'bedrock' if getattr(engine, 'used_bedrock', False) else 'local'}
+    return {'answer': answer, 'display': display, 'provider': (
+        'groq' if getattr(engine, 'used_groq', False)
+        else 'bedrock' if getattr(engine, 'used_bedrock', False) else 'local')}
 
 @app.get('/api/activity.csv')
 def export(user:User):

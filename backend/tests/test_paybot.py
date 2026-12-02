@@ -1,5 +1,9 @@
+from datetime import datetime, timezone
+import json
 from unittest.mock import Mock
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main, paybot
@@ -94,6 +98,121 @@ def test_bedrock_gets_fixed_read_only_tool_data_and_falls_back(monkeypatch):
     assert result['toolUseId'] == 'tool-1' and result['content'][0]['json']['facts'] == facts
     assert 'Today: sent $12.34, received $0.00' in provider.answer('Today totals', 'period', facts)
     assert not provider.used_bedrock
+
+
+def groq_response(status, payload):
+    return httpx.Response(status, json=payload, request=httpx.Request('POST', 'https://api.groq.com'))
+
+
+def groq_completion(text):
+    return groq_response(200, {'choices': [{'finish_reason': 'stop', 'message': {'content': text}}]})
+
+
+def test_groq_provider_config(monkeypatch):
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'groq')
+    monkeypatch.delenv('GROQ_API_KEY', raising=False)
+    monkeypatch.delenv('GROQ_MODEL', raising=False)
+    assert isinstance(paybot.provider(), paybot.LocalProvider)
+    monkeypatch.setenv('GROQ_API_KEY', 'mock-key')
+    engine = paybot.provider()
+    assert isinstance(engine, paybot.GroqProvider)
+    assert engine.model == 'openai/gpt-oss-20b'
+    monkeypatch.setenv('GROQ_MODEL', 'groq-custom')
+    assert paybot.provider().model == 'groq-custom'
+
+
+@pytest.mark.parametrize('failure', [
+    groq_response(401, {'error': {'code': 'invalid_api_key'}}),
+    groq_response(429, {'error': {'code': 'rate_limit_exceeded'}}),
+    groq_response(500, {}),
+    groq_response(200, {'choices': [{'finish_reason': 'content_filter'}]}),
+    groq_response(200, {'choices': [{'finish_reason': 'length'}]}),
+    groq_completion(' '),
+    httpx.ReadTimeout('test timeout'),
+])
+def test_groq_uses_local_fallback_when_it_cannot_answer(failure):
+    client = Mock()
+    client.post.return_value = groq_completion('You sent $12.34 today.')
+    engine = paybot.GroqProvider(client, 'mock-model', 'mock-key')
+    question = 'How much did I send today?'
+    facts = {'period': 'today', 'sent': '$12.34', 'received': '$0.00'}
+    assert engine.answer(question, 'period', facts) == 'You sent $12.34 today.'
+    assert engine.used_groq
+    assert 'reasoning_effort' not in client.post.call_args.kwargs['json']
+    if isinstance(failure, Exception):
+        client.post.side_effect = failure
+    else:
+        client.post.return_value = failure
+    assert engine.answer(question, 'period', facts) == paybot.LocalProvider().answer(question, 'period', facts)
+    assert not engine.used_groq
+
+
+def test_groq_payment_highlights_are_selected_from_bounded_outgoing_history():
+    row = {'created_at': datetime(2026, 11, 23, tzinfo=timezone.utc), 'amount_cents': 100,
+           'counterparty': 'Example recipient', 'direction': 'sent'}
+    history = [row] * (paybot.GROQ_RECENT_LIMIT + 1)
+    history[0] = {**row, 'amount_cents': 9500, 'direction': 'received'}
+    history[1] = {**row, 'amount_cents': 5500, 'direction': 'internal'}
+    history[5] = {**row, 'amount_cents': 1234, 'counterparty': 'Largest outgoing recipient'}
+    history[-1] = {**row, 'amount_cents': 5000, 'counterparty': 'Outside the window'}
+    context = paybot.groq_recent_activity(history, timezone.utc)
+    assert len(context['transfers']) == paybot.GROQ_RECENT_LIMIT
+    assert 'not all-time history' in context['scope']
+    assert context['latest_outgoing_payment'] == {
+        'date': '2026-11-23', 'direction': 'sent', 'amount': '$1.00', 'counterparty': 'Example recipient',
+    }
+    assert context['largest_outgoing_payment'] == {
+        'date': '2026-11-23', 'direction': 'sent', 'amount': '$12.34', 'counterparty': 'Largest outgoing recipient',
+    }
+
+
+def test_groq_paybot_passes_only_authorized_facts_and_reports_actual_provider(monkeypatch):
+    monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'groq')
+    monkeypatch.setenv('GROQ_API_KEY', 'mock-key')
+    monkeypatch.delenv('GROQ_MODEL', raising=False)
+    post = Mock(return_value=groq_completion('Answer from the recent payments.'))
+    monkeypatch.setattr(paybot.httpx, 'post', post)
+
+    with TestClient(main.app, client=('paybot-groq-test', 50000)) as c:
+        question = 'What was my biggest payment and to whom?'
+        assert c.post('/api/paybot', json={'question': question}).status_code == 401
+        post.assert_not_called()
+        assert c.post('/api/auth/demo', json={'username': 'sai'}).status_code == 200
+        history = c.get('/api/transfers').json()
+        answer = c.post('/api/paybot', json={'question': question}).json()
+        assert answer['provider'] == 'groq'
+        assert answer['display']['summary'] == answer['answer'] == 'Answer from the recent payments.'
+
+        url, = post.call_args.args
+        assert url == 'https://api.groq.com/openai/v1/chat/completions'
+        assert post.call_args.kwargs['headers'] == {'Authorization': 'Bearer mock-key'}
+        request = post.call_args.kwargs['json']
+        assert request['model'] == 'openai/gpt-oss-20b' and request['reasoning_effort'] == 'low'
+        assert 'tools' not in request
+        message = json.loads(request['messages'][1]['content'])
+        assert message['question'] == question
+        data = message['authorized_paylink_data']
+        assert data['intent'] == 'recent'
+        transfers = data['recent_activity']['transfers']
+        assert data['facts'] == transfers[:5]
+        assert len(transfers) == min(len(history), paybot.GROQ_RECENT_LIMIT)
+        for fact, row in zip(transfers, history):
+            assert fact.keys() == {'date', 'amount', 'direction', 'counterparty'}
+            assert fact['amount'] == paybot.money(row['amount_cents'])
+            assert fact['direction'] == row['direction']
+            assert fact['counterparty'] == ('Between your accounts' if row['direction'] == 'internal' else row['counterparty'])
+
+        blocked = c.post('/api/paybot', json={'question': 'Send $1 to Siddhardth'}).json()
+        assert blocked == {'answer': paybot.GUIDES['unsupported']}
+        assert post.call_count == 1
+
+        post.return_value = groq_response(429, {})
+        fallback = c.post('/api/paybot', json={'question': question}).json()
+        assert fallback['provider'] == 'local'
+        assert 'summary' not in fallback['display']
+        assert fallback['display']['rows'] == answer['display']['rows']
+        assert c.get('/api/transfers').json() == history
 
 
 def test_period_totals_do_not_silently_reinterpret_calendar_ranges():
