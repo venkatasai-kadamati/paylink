@@ -191,6 +191,17 @@ def test_registered_workflow_authorization_insights_csv(monkeypatch):
             detail=c.get(f'/api/transfers/{original}/detail').json()
             assert detail['reversal'] is None
             assert [p['delta_cents'] for p in detail['postings']]==[-1234,1234]
+            back={'reason':'  Wrong   person ','idempotency_key':str(uuid4())}
+            assert c.post(f'/api/transfers/{original}/return',json=back).status_code==409
+            assert d.post(f'/api/transfers/{original}/return',json={**back,'reason':' '}).status_code==422
+            returned=d.post(f'/api/transfers/{original}/return',json=back)
+            assert returned.status_code==201,returned.text
+            assert returned.json()['reversal_reason']=='Wrong person'
+            assert d.post(f'/api/transfers/{original}/return',json=back).json()['id']==returned.json()['id']
+            assert d.post(f'/api/transfers/{original}/return',json={**back,'idempotency_key':str(uuid4())}).status_code==409
+            link=c.get(f'/api/transfers/{original}/detail').json()['reversal']
+            assert link=={'original_transfer_id':original,'reversing_transfer_id':returned.json()['id'],'reason':'Wrong person'}
+            assert c.post(f'/api/transfers/{returned.json()["id"]}/return',json={**back,'idempotency_key':str(uuid4())}).status_code==409
 
             saved={'recipient_id':ids[1],'account_id':dest}
             assert c.post('/api/saved-recipients',json={**saved,'account_id':starter_ids[0]}).status_code==404

@@ -38,5 +38,6 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
         paylink.send_account_invitation(uuid,uuid,text),
         paylink.decide_account_invitation(uuid,uuid,text),
         paylink.list_account_invitations(uuid),
-        paylink.transfer_detail(uuid,uuid) TO paylink_api''')
+        paylink.transfer_detail(uuid,uuid),
+        paylink.return_transfer(uuid,uuid,text,uuid) TO paylink_api''')
 print('Migrations applied; backend role has read/registration and controlled function access. No direct balance updates.')

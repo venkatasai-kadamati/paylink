@@ -1344,9 +1344,11 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
           <TransferReceipt
             key={detail.id}
             transfer={detail}
+            accounts={accounts}
             hidden={hidden}
             onPendingChange={setReceiptBusy}
             onCategorySaved={() => setCategoryVersion(v => v + 1)}
+            onReturned={refresh}
           />
         </Modal>
       )}
