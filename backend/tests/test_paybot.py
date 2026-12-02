@@ -55,6 +55,25 @@ def test_paybot_is_scoped_to_the_signed_in_user_and_cannot_write(monkeypatch):
         main.attempts.clear()
 
 
+def test_paybot_spending_questions_show_the_right_period_or_recent_transfers(monkeypatch):
+    monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'local')
+    with TestClient(main.app, client=('paybot-spending-test', 50000)) as c:
+        assert c.post('/api/auth/demo', json={'username': 'sai'}).status_code == 200
+
+        def ask(question):
+            response = c.post('/api/paybot', json={'question': question})
+            assert response.status_code == 200
+            return response.json()
+
+        assert ask('Show monthly spending')['display']['heading'] == 'This month'
+        for interval in ('weekly', 'quarterly'):
+            assert ask(f'Show {interval} spending by category') == {'answer': paybot.GUIDES['period_help']}
+        recent = ask('Show my recent spending activity')
+        assert len(recent['display']['rows']) == min(len(c.get('/api/transfers').json()), 5)
+        assert recent == ask('Recent transfers')
+
+
 def test_bedrock_gets_fixed_read_only_tool_data_and_falls_back(monkeypatch):
     monkeypatch.setenv('PAYBOT_PROVIDER', 'bedrock')
     monkeypatch.delenv('AWS_ACCESS_KEY_ID', raising=False)
@@ -80,7 +99,9 @@ def test_bedrock_gets_fixed_read_only_tool_data_and_falls_back(monkeypatch):
 def test_period_totals_do_not_silently_reinterpret_calendar_ranges():
     for question in ('How much did I send last week?', 'Totals last 90 days',
                      'How much spent in October?', 'Totals since 2026-10-01',
-                     'Totals this week', 'Totals today and last 7 days'):
+                     'Totals this week', 'Totals today and last 7 days',
+                     'Weekly spending', 'Quarterly spending totals',
+                     'Show yearly spending', 'Show annual spending'):
         assert paybot.understand(question) == ('period_help', None)
     for question, period in [('Totals today', 'today'), ('Totals past seven days', 'last 7 days'),
                              ('Totals last 30 days', 'last 30 days'), ('How much this month?', 'this month'),
@@ -92,6 +113,15 @@ def test_spending_by_category_uses_the_same_supported_periods():
     assert paybot.understand('How much did I spend by category this month?') == ('category_spending', 'this month')
     assert paybot.understand('Spending by category for the last 7 days') == ('category_spending', 'last 7 days')
     assert paybot.understand('Spending by category last week') == ('period_help', None)
+    assert paybot.understand('Weekly spending by category') == ('period_help', None)
+    assert paybot.understand('Quarterly spending by category') == ('period_help', None)
+
+
+def test_recent_spending_activity_without_an_aggregation_or_period_shows_transfers():
+    assert paybot.understand('Show my recent spending activity') == ('recent', None)
+    assert paybot.understand('How much did I spend recently?') == ('period', 'this month')
+    assert paybot.understand('Show recent spending activity this month') == ('period', 'this month')
+    assert paybot.understand('Show recent spending by category') == ('category_spending', 'this month')
 
 
 def test_named_balance_matches_longest_overlaps_and_independent_accounts():

@@ -205,7 +205,9 @@ def test_registered_workflow_authorization_insights_csv(monkeypatch):
             question={'question':'Spending by category for the last 7 days'}
             assert c.post('/api/paybot',json=question).json()['display']['rows']==[{'label':'Uncategorized','value':'$12.34'}]
             assert c.post(f'/api/transfers/{original}/category',json={'category_code':'food'}).status_code==200
-            assert c.post('/api/paybot',json=question).json()['display']['rows']==[{'label':'Food','value':'$12.34'}]
+            breakdown=c.post('/api/paybot',json=question).json()['display']
+            assert breakdown['rows']==[{'label':'Food','value':'$12.34'}]
+            assert breakdown['heading']=='Spending by category · last 7 days'
             assert d.post('/api/paybot',json=question).json()['answer']=='Last 7 days: no outgoing payments found.'
             assert c.get(f'/api/transfers/{original}/detail').json()['category_code']=='food'
             assert d.get(f'/api/transfers/{original}/detail').json()['category_code'] is None

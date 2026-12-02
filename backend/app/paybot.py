@@ -51,7 +51,8 @@ def understand(question):
     if re.search(r'\b(?:balance|balances|available funds)\b', q):
         return 'balances', q
     by_category = re.search(r'\b(?:by categor(?:y|ies)|categor(?:y|ies) breakdown|spending categor(?:y|ies))\b', q)
-    if by_category or re.search(r'\b(?:totals?|how much|volume|spend|spent|spending)\b', q):
+    aggregate = re.search(r'\b(?:totals?|how much|volume)\b', q)
+    if by_category or aggregate or re.search(r'\b(?:spend|spent|spending)\b', q):
         ranges = {
             'today': r'\btoday\b',
             'last 7 days': r'\b(?:(?:last|past)\s+)?(?:7|seven)\s+days\b',
@@ -64,11 +65,14 @@ def understand(question):
             remaining = re.sub(pattern, '', remaining)
         # Never silently reinterpret an explicit calendar week or other interval.
         temporal = (r'\b(?:yesterday|tomorrow|days?|weeks?|months?|years?|quarters?|hours?|'
+                    r'daily|weekly|biweekly|quarterly|yearly|annual(?:ly)?|hourly|'
                     r'all time|since|between|before|after|january|february|march|april|may|june|'
                     r'july|august|september|october|november|december|monday|tuesday|wednesday|'
                     r'thursday|friday|saturday|sunday)\b|\b\d{1,4}[-/]\d{1,2}|\b\d{4}\b')
         if len(selected) > 1 or re.search(temporal, remaining):
             return 'period_help', None
+        if not (by_category or aggregate or selected) and re.search(r'\b(?:recent(?:ly)?|activity)\b', q):
+            return 'recent', None
         return ('category_spending' if by_category else 'period'), selected[0] if selected else 'this month'
     if re.search(r'\b(?:lookup|look up|specific|find|receipt)\b', q):
         return 'lookup', None
