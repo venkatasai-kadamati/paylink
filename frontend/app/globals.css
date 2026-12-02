@@ -867,8 +867,13 @@ fieldset.pending-fields {
   padding: 20px 24px max(24px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
-.paybot-panel form > label {
-  margin: 0 0 8px;
+.paybot-composer-heading {
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.paybot-composer-heading label {
+  margin: 0;
 }
 .paybot-panel form > div {
   display: flex;

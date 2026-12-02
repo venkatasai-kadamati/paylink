@@ -5,7 +5,7 @@ import { EyeOff, X } from 'lucide-react';
 
 const suggestions = [
   'Show my balances', 'Recent transfers', 'Totals this month',
-  'Top counterparties', 'Look up a transfer', 'How do I export CSV?',
+  'Spending by category', 'Top counterparties', 'Look up a transfer', 'How do I export CSV?',
 ];
 
 type AnswerDisplay = {
@@ -32,6 +32,7 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
   const panel = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState('');
   const [waiting, setWaiting] = useState(false);
@@ -55,12 +56,26 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
   }, [open, amountsHidden]);
 
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    if (log.current) log.current.scrollTop = messages.length ? log.current.scrollHeight : 0;
   }, [open, messages, waiting, error]);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  function clearChat() {
+    request.current?.abort();
+    request.current = null;
+    setMessages([]);
+    setQuestion('');
+    setWaiting(false);
+    setError('');
+    input.current?.focus();
+  }
 
   async function ask(text: string) {
     text = text.trim();
-    if (!text || waiting || amountsHidden) return;
+    if (!text || request.current || amountsHidden) return;
+    const controller = new AbortController();
+    request.current = controller;
     setMessages(items => items.at(-1)?.speaker === 'You' && items.at(-1)?.text === text
       ? items : [...items, {speaker: 'You', text}]);
     setQuestion('');
@@ -71,19 +86,26 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
       const response = await fetch('/api/paybot', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({question: text, time_zone}),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         setError(response.status === 429 ? 'Too many questions. Try again in a minute.' : 'Could not load an answer. Try asking again.');
         setQuestion(text);
         return;
       }
       const {answer, display} = await response.json() as {answer: string; display?: AnswerDisplay | null};
+      if (controller.signal.aborted) return;
       setMessages(items => [...items, {speaker: 'PayBot', text: answer, display}]);
     } catch {
+      if (controller.signal.aborted) return;
       setError('Could not reach PayBot. Check your connection and try again.');
       setQuestion(text);
     } finally {
-      setWaiting(false);
+      if (request.current === controller) {
+        request.current = null;
+        setWaiting(false);
+      }
     }
   }
 
@@ -111,7 +133,11 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
       {error && <p className="error" role="alert">{error}</p>}
     </div>
     <form onSubmit={(event: FormEvent) => {event.preventDefault(); void ask(question);}}>
-      <label htmlFor="paybot-question">Your question</label>
+      <div className="paybot-composer-heading">
+        <label htmlFor="paybot-question">Your question</label>
+        <button type="button" className="button secondary small" onClick={clearChat}
+          disabled={!messages.length && !question && !error && !waiting}>Clear chat</button>
+      </div>
       <div><input id="paybot-question" ref={input} maxLength={350} value={question}
         onChange={event => setQuestion(event.target.value)}/>
         <button className="button primary" disabled={waiting || !question.trim()}>Ask</button></div>
