@@ -1434,6 +1434,7 @@ function TransferModal({
       if (isSaved) {
         await api("/saved-recipients/" + recipient.id + "/" + recipient.account_id, { method: "DELETE" });
         setSavedRecipients(items => items.filter(item => !isSelected(item)));
+        setRecipient(current => current && isSelected(current) ? null : current);
       } else {
         await api("/saved-recipients", post({ recipient_id: recipient.id, account_id: recipient.account_id }));
         setSavedRecipients(items => [...items, recipient]);
@@ -1636,7 +1637,7 @@ function TransferModal({
             </button>}
           <button
             className="button primary full"
-            disabled={!recipient}
+            disabled={!recipient || (isSaved && savingRecipient)}
             onClick={() => {
               setError("");
               setStep(2);
