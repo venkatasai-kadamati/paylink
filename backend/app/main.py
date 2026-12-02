@@ -658,15 +658,15 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
         else:
             rows = conn.execute(HISTORY_SQL, (uid,)).fetchall()
             facts = paybot.counterparty_facts(rows) if kind == 'counterparties' else [paybot.transfer_facts(row, tz) for row in rows[:5]]
-            if kind == 'recent' and isinstance(engine, paybot.GeminiProvider):
-                recent_activity = paybot.gemini_recent_activity(rows, tz)
+            if kind == 'recent' and isinstance(engine, paybot.GroqProvider):
+                recent_activity = paybot.groq_recent_activity(rows, tz)
     answer = (engine.answer(body.question, kind, facts, recent_activity=recent_activity)
-              if isinstance(engine, paybot.GeminiProvider) else engine.answer(body.question, kind, facts))
+              if isinstance(engine, paybot.GroqProvider) else engine.answer(body.question, kind, facts))
     display = paybot.answer_display(kind, facts)
     if display and answer != paybot.LocalProvider().answer(body.question, kind, facts):
         display['summary'] = answer
     return {'answer': answer, 'display': display, 'provider': (
-        'gemini' if getattr(engine, 'used_gemini', False)
+        'groq' if getattr(engine, 'used_groq', False)
         else 'bedrock' if getattr(engine, 'used_bedrock', False) else 'local')}
 
 @app.get('/api/activity.csv')

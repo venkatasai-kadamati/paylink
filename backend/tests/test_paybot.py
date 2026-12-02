@@ -81,95 +81,100 @@ def test_bedrock_gets_fixed_read_only_tool_data_and_falls_back(monkeypatch):
     assert not provider.used_bedrock
 
 
-def gemini_response(status, payload):
-    return httpx.Response(status, json=payload, request=httpx.Request('POST', 'https://generativelanguage.googleapis.com'))
+def groq_response(status, payload):
+    return httpx.Response(status, json=payload, request=httpx.Request('POST', 'https://api.groq.com'))
 
 
-def test_gemini_provider_config(monkeypatch):
-    monkeypatch.setenv('PAYBOT_PROVIDER', 'gemini')
-    monkeypatch.delenv('GEMINI_API_KEY', raising=False)
-    monkeypatch.delenv('GEMINI_MODEL', raising=False)
+def groq_completion(text):
+    return groq_response(200, {'choices': [{'finish_reason': 'stop', 'message': {'content': text}}]})
+
+
+def test_groq_provider_config(monkeypatch):
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'groq')
+    monkeypatch.delenv('GROQ_API_KEY', raising=False)
+    monkeypatch.delenv('GROQ_MODEL', raising=False)
     assert isinstance(paybot.provider(), paybot.LocalProvider)
-    monkeypatch.setenv('GEMINI_API_KEY', 'mock-key')
+    monkeypatch.setenv('GROQ_API_KEY', 'mock-key')
     engine = paybot.provider()
-    assert isinstance(engine, paybot.GeminiProvider)
-    assert engine.model == 'gemini-3.1-flash-lite'
-    monkeypatch.setenv('GEMINI_MODEL', 'gemini-custom')
-    assert paybot.provider().model == 'gemini-custom'
+    assert isinstance(engine, paybot.GroqProvider)
+    assert engine.model == 'openai/gpt-oss-20b'
+    monkeypatch.setenv('GROQ_MODEL', 'groq-custom')
+    assert paybot.provider().model == 'groq-custom'
 
 
 @pytest.mark.parametrize('failure', [
-    gemini_response(429, {'error': {'status': 'RESOURCE_EXHAUSTED'}}),
-    gemini_response(500, {}),
-    gemini_response(200, {'promptFeedback': {'blockReason': 'SAFETY'}}),
-    gemini_response(200, {'candidates': [{'finishReason': 'MAX_TOKENS'}]}),
-    gemini_response(200, {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': ' '}]}}]}),
+    groq_response(401, {'error': {'code': 'invalid_api_key'}}),
+    groq_response(429, {'error': {'code': 'rate_limit_exceeded'}}),
+    groq_response(500, {}),
+    groq_response(200, {'choices': [{'finish_reason': 'content_filter'}]}),
+    groq_response(200, {'choices': [{'finish_reason': 'length'}]}),
+    groq_completion(' '),
     httpx.ReadTimeout('test timeout'),
 ])
-def test_gemini_uses_local_fallback_when_it_cannot_answer(failure):
+def test_groq_uses_local_fallback_when_it_cannot_answer(failure):
     client = Mock()
-    client.post.return_value = gemini_response(200, {'candidates': [
-        {'finishReason': 'STOP', 'content': {'parts': [{'text': 'You sent $12.34 today.'}]}},
-    ]})
-    engine = paybot.GeminiProvider(client, 'mock-model', 'mock-key')
+    client.post.return_value = groq_completion('You sent $12.34 today.')
+    engine = paybot.GroqProvider(client, 'mock-model', 'mock-key')
     question = 'How much did I send today?'
     facts = {'period': 'today', 'sent': '$12.34', 'received': '$0.00'}
     assert engine.answer(question, 'period', facts) == 'You sent $12.34 today.'
-    assert engine.used_gemini
+    assert engine.used_groq
+    assert 'reasoning_effort' not in client.post.call_args.kwargs['json']
     if isinstance(failure, Exception):
         client.post.side_effect = failure
     else:
         client.post.return_value = failure
     assert engine.answer(question, 'period', facts) == paybot.LocalProvider().answer(question, 'period', facts)
-    assert not engine.used_gemini
+    assert not engine.used_groq
 
 
-def test_gemini_largest_payment_is_selected_from_bounded_outgoing_history():
+def test_groq_largest_payment_is_selected_from_bounded_outgoing_history():
     row = {'created_at': datetime(2026, 11, 23, tzinfo=timezone.utc), 'amount_cents': 100,
            'counterparty': 'Example recipient', 'direction': 'sent'}
-    history = [row] * (paybot.GEMINI_RECENT_LIMIT + 1)
+    history = [row] * (paybot.GROQ_RECENT_LIMIT + 1)
     history[0] = {**row, 'amount_cents': 9500, 'direction': 'received'}
     history[1] = {**row, 'amount_cents': 5500, 'direction': 'internal'}
     history[5] = {**row, 'amount_cents': 1234, 'counterparty': 'Largest outgoing recipient'}
     history[-1] = {**row, 'amount_cents': 5000, 'counterparty': 'Outside the window'}
-    context = paybot.gemini_recent_activity(history, timezone.utc)
-    assert len(context['transfers']) == paybot.GEMINI_RECENT_LIMIT
+    context = paybot.groq_recent_activity(history, timezone.utc)
+    assert len(context['transfers']) == paybot.GROQ_RECENT_LIMIT
     assert 'not all-time history' in context['scope']
     assert context['largest_outgoing_payment'] == {
         'date': '2026-11-23', 'direction': 'sent', 'amount': '$12.34', 'counterparty': 'Largest outgoing recipient',
     }
 
 
-def test_gemini_paybot_passes_only_authorized_facts_and_reports_actual_provider(monkeypatch):
+def test_groq_paybot_passes_only_authorized_facts_and_reports_actual_provider(monkeypatch):
     monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
-    monkeypatch.setenv('PAYBOT_PROVIDER', 'gemini')
-    monkeypatch.setenv('GEMINI_API_KEY', 'mock-key')
-    monkeypatch.delenv('GEMINI_MODEL', raising=False)
-    post = Mock(return_value=gemini_response(200, {'candidates': [
-        {'finishReason': 'STOP', 'content': {'parts': [{'text': 'Answer from the recent payments.'}]}},
-    ]}))
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'groq')
+    monkeypatch.setenv('GROQ_API_KEY', 'mock-key')
+    monkeypatch.delenv('GROQ_MODEL', raising=False)
+    post = Mock(return_value=groq_completion('Answer from the recent payments.'))
     monkeypatch.setattr(paybot.httpx, 'post', post)
 
-    with TestClient(main.app, client=('paybot-gemini-test', 50000)) as c:
+    with TestClient(main.app, client=('paybot-groq-test', 50000)) as c:
         question = 'What was my biggest payment and to whom?'
         assert c.post('/api/paybot', json={'question': question}).status_code == 401
         post.assert_not_called()
         assert c.post('/api/auth/demo', json={'username': 'sai'}).status_code == 200
         history = c.get('/api/transfers').json()
         answer = c.post('/api/paybot', json={'question': question}).json()
-        assert answer['provider'] == 'gemini'
+        assert answer['provider'] == 'groq'
         assert answer['display']['summary'] == answer['answer'] == 'Answer from the recent payments.'
 
         url, = post.call_args.args
-        assert url.endswith('/gemini-3.1-flash-lite:generateContent')
-        assert post.call_args.kwargs['headers'] == {'x-goog-api-key': 'mock-key'}
-        message = json.loads(post.call_args.kwargs['json']['contents'][0]['parts'][0]['text'])
+        assert url == 'https://api.groq.com/openai/v1/chat/completions'
+        assert post.call_args.kwargs['headers'] == {'Authorization': 'Bearer mock-key'}
+        request = post.call_args.kwargs['json']
+        assert request['model'] == 'openai/gpt-oss-20b' and request['reasoning_effort'] == 'low'
+        assert 'tools' not in request
+        message = json.loads(request['messages'][1]['content'])
         assert message['question'] == question
         data = message['authorized_paylink_data']
         assert data['intent'] == 'recent'
         transfers = data['recent_activity']['transfers']
         assert data['facts'] == transfers[:5]
-        assert len(transfers) == min(len(history), paybot.GEMINI_RECENT_LIMIT)
+        assert len(transfers) == min(len(history), paybot.GROQ_RECENT_LIMIT)
         for fact, row in zip(transfers, history):
             assert fact.keys() == {'date', 'amount', 'direction', 'counterparty'}
             assert fact['amount'] == paybot.money(row['amount_cents'])
@@ -180,7 +185,7 @@ def test_gemini_paybot_passes_only_authorized_facts_and_reports_actual_provider(
         assert blocked == {'answer': paybot.GUIDES['unsupported']}
         assert post.call_count == 1
 
-        post.return_value = gemini_response(429, {})
+        post.return_value = groq_response(429, {})
         fallback = c.post('/api/paybot', json={'question': question}).json()
         assert fallback['provider'] == 'local'
         assert 'summary' not in fallback['display']
