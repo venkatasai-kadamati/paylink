@@ -2408,3 +2408,18 @@ input[type="date"]:focus-visible::-webkit-calendar-picker-indicator {
     color: HighlightText;
   }
 }
+
+.return-form {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.return-form p {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.return-form input { margin-top: 8px; }
+.return-form .section-actions { margin-top: 16px; }

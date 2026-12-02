@@ -365,6 +365,35 @@ def test_both_historical_transfer_receipts_keep_the_return_link(case):
         assert not c.execute('SELECT FROM paylink.transfer_detail(%s,%s)',(uuid4(),original)).fetchone()
     assert balances(a,b)=={a:10000,b:10000}
 
+def test_return_transfer_sends_money_back_once(case):
+    u,v,_,a,b=case
+    original=transfer(u,a,b,400)
+    key=uuid4()
+    def give_back(actor,target,reason='Duplicate payment',k=None):
+        with psycopg.connect(C['DATABASE_URL']) as c:
+            return c.execute('SELECT id,reverses_transfer_id,reversal_reason FROM paylink.return_transfer(%s,%s,%s,%s)',
+                             (actor,target,reason,k or key)).fetchone()
+    with pytest.raises(errors.RaiseException,match='not available'):
+        give_back(u,original)
+    returned,link,reason=give_back(v,original)
+    assert (link,reason)==(original,'Duplicate payment')
+    assert give_back(v,original)[0]==returned
+    assert balances(a,b)=={a:10000,b:10000}
+    with pytest.raises(errors.RaiseException,match='already returned'):
+        give_back(v,original,k=uuid4())
+    with pytest.raises(errors.RaiseException,match='cannot be returned'):
+        give_back(u,returned,k=uuid4())
+    with pytest.raises(errors.RaiseException,match='reason'):
+        give_back(v,transfer(u,a,b,100),reason='  ',k=uuid4())
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        postings=c.execute('SELECT postings FROM paylink.transfer_detail(%s,%s)',(u,returned)).fetchone()[0]
+    assert sorted(x['delta_cents'] for x in postings)==[-400,400]
+    late=transfer(u,a,b,100)
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute("UPDATE paylink.transfers SET created_at=created_at-interval '6 minutes' WHERE id=%s",(late,))
+    with pytest.raises(errors.RaiseException,match='within 5 minutes'):
+        give_back(v,late,k=uuid4())
+
 def test_owner_allocation_lock_allows_unrelated_transfer_fk_check(case):
     # Holding invitation acceptance's target-user lock must not block a transfer involving
     # other accounts by that user: INSERT transfers needs FK KEY SHARE on actor.

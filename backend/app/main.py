@@ -191,6 +191,13 @@ class BudgetChange(BaseModel):
     month_start: date
     limit_cents: Annotated[int, Field(strict=True, ge=1, le=100000000)] | None
 
+class TransferReturn(BaseModel):
+    reason: str = Field(min_length=1, max_length=140)
+    idempotency_key: UUID
+    @field_validator('reason', mode='before')
+    @classmethod
+    def check_reason(cls, v): return clean_text(v)
+
 class TransferCreate(BaseModel):
     source_account_id: UUID
     destination_account_id: UUID
@@ -209,6 +216,7 @@ FIELD_MESSAGES = {
     'phone': 'Enter the phone number in international format, like +15551234567.',
     'label': 'Give the account a name of 1–60 characters.',
     'memo': 'Keep the note to 140 characters or fewer.',
+    'reason': 'Enter a reason of 1–140 characters.',
     'amount_cents': 'Enter an amount between $0.01 and $1,000,000.',
     'limit_cents': 'Enter a budget between $0.01 and $1,000,000.',
 }
@@ -494,6 +502,15 @@ def decide_invitation(invitation_id:UUID,body:InvitationDecision,user:User):
             return c.execute('SELECT * FROM paylink.decide_account_invitation(%s,%s,%s)',
                              (user['id'],invitation_id,body.decision)).fetchone()
     except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
+
+@app.post('/api/transfers/{transfer_id}/return',status_code=201)
+def return_transfer(transfer_id:UUID,body:TransferReturn,user:User):
+    try:
+        with pool.connection() as c:
+            return c.execute('SELECT * FROM paylink.return_transfer(%s,%s,%s,%s)',
+                             (user['id'],transfer_id,body.reason,body.idempotency_key)).fetchone()
+    except errors.RaiseException as e: raise HTTPException(409,e.diag.message_primary)
+    except errors.CheckViolation: raise HTTPException(409,'Transfer exceeds an account limit')
 
 @app.get('/api/transfers/{transfer_id}/detail')
 def transfer_detail(transfer_id: UUID, user: User):

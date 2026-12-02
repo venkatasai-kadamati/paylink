@@ -3,6 +3,7 @@ import { Select } from "./select";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { cleanText, hasHiddenCharacters, MESSAGES, parseAmountCents, usernameProblem } from "./validation";
 import {
+  ArrowDownLeft,
   ArrowRight,
   Check,
   Copy,
@@ -225,17 +226,22 @@ export function InvitationCenter({
 }
 
 type Category = { code: string; label: string; total_cents: number };
+const RETURN_WINDOW_MS = 5 * 60 * 1000;
 
 export function TransferReceipt({
   transfer,
+  accounts,
   hidden,
   onPendingChange,
   onCategorySaved,
+  onReturned,
 }: {
   transfer: Transfer;
+  accounts: Account[];
   hidden: boolean;
   onPendingChange: (pending: boolean) => void;
   onCategorySaved: () => void;
+  onReturned: () => void;
 }) {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -245,6 +251,10 @@ export function TransferReceipt({
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [reason, setReason] = useState("");
+  const returnKey = useRef("");
+  const copyButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -263,6 +273,36 @@ export function TransferReceipt({
     });
     return () => { cancelled = true; };
   }, [transfer.id, transfer.direction, version]);
+
+  const received = ledger?.postings?.find((p) => p.side === "credit");
+  const canReturn =
+    !!received &&
+    accounts.some((a) => a.id === received.account_id && a.active) &&
+    !ledger?.reversal &&
+    Date.now() - new Date(transfer.created_at).getTime() < RETURN_WINDOW_MS;
+
+  async function returnPayment(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    onPendingChange(true);
+    setError("");
+    if (!returnKey.current) returnKey.current = crypto.randomUUID();
+    try {
+      await api("/transfers/" + transfer.id + "/return", {
+        reason,
+        idempotency_key: returnKey.current,
+      });
+      setReturning(false);
+      setVersion((v) => v + 1);
+      onReturned();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      onPendingChange(false);
+    }
+  }
 
   async function saveCategory(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -288,7 +328,7 @@ export function TransferReceipt({
           <Check size={26} />
         </span>
         <span className="muted" role="status">
-          {ledger?.reversal ? "Historical return record" : "Completed transfer"}
+          {ledger?.reversal ? "Returned transfer" : "Completed transfer"}
         </span>
         <div className="receipt-amount">
           {hidden ? "••••••" : money(transfer.amount_cents)}
@@ -375,6 +415,7 @@ export function TransferReceipt({
         </div>
       )}
       <button
+        ref={copyButton}
         className="button secondary full"
         onClick={async () => {
           try {
@@ -391,6 +432,54 @@ export function TransferReceipt({
       <span className="sr-only" role="status">
         {copied ? "Transfer reference copied to clipboard." : ""}
       </span>
+      {canReturn && !returning && (
+        <button className="button ghost full" onClick={() => setReturning(true)}>
+          <RotateCcw size={16} />
+          Return this payment
+        </button>
+      )}
+      {returning && (
+        <form className="return-form" onSubmit={returnPayment}>
+          <h3>Return {hidden ? "this amount" : money(transfer.amount_cents)}?</h3>
+          <p>
+            This sends the full amount back to the original account. The
+            original transfer stays in your history. Returns are available
+            for 5 minutes after a payment.
+          </p>
+          <label>
+            Reason
+            <input
+              autoFocus
+              value={reason}
+              disabled={busy}
+              onChange={(e) => {
+                setReason(e.target.value);
+                returnKey.current = "";
+              }}
+              required
+              maxLength={140}
+              placeholder="e.g. Duplicate payment"
+            />
+          </label>
+          <div className="section-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => {
+                setReturning(false);
+                copyButton.current?.focus();
+              }}
+            >
+              Keep payment
+            </button>
+            <button className="button primary" disabled={busy || !reason.trim()}>
+              {busy ? <LoaderCircle className="spin" size={16} /> : <ArrowDownLeft size={16} />}
+              {busy ? "Returning payment…" : "Confirm return"}
+            </button>
+          </div>
+        </form>
+      )}
       {categories.length > 0 && (
         <form className="payment-action" onSubmit={saveCategory}>
           <label>
