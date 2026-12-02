@@ -1,4 +1,5 @@
--- One reusable report for comparing the cached balance with the posting records.
+-- Reconciliation view: compares each account's stored balance against opening_balance + sum(postings).
+-- difference_cents should always be 0; security_invoker keeps the caller's permissions.
 CREATE VIEW paylink.account_reconciliation WITH (security_invoker = true) AS
 WITH posting_totals AS (
     SELECT account_id, sum(delta_cents) AS net_cents

@@ -16,7 +16,7 @@ from docx.oxml.ns import qn
 
 ROOT=Path(__file__).resolve().parents[1]
 DOCS=ROOT/'docs'
-NAMES=['midterm-report','submission_guide','database-design']
+NAMES=['midterm-report','database-design']
 soffice=os.getenv('SOFFICE') or shutil.which('soffice')
 if not soffice:raise SystemExit('Set SOFFICE to a LibreOffice executable before exporting.')
 

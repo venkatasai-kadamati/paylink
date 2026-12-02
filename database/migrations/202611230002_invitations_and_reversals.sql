@@ -1,3 +1,4 @@
+-- Co-owner invitations with 7-day expiry and state checks (pending vs accepted/declined/cancelled/expired).
 CREATE TABLE paylink.account_invitations (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  account_id uuid NOT NULL REFERENCES paylink.bank_accounts(id),
@@ -14,12 +15,14 @@ CREATE TABLE paylink.account_invitations (
          ((decision IN ('accepted','declined','cancelled') AND decided_at>=created_at AND decided_at<expires_at)
           OR (decision='expired' AND decided_at>=expires_at))))
 );
+-- Partial unique index allows at most one open (undecided) invite per account and invitee.
 CREATE UNIQUE INDEX account_invitations_open_idx
  ON paylink.account_invitations(account_id,invitee_id) WHERE decision IS NULL;
 CREATE INDEX account_invitations_invitee_idx ON paylink.account_invitations(invitee_id);
 CREATE INDEX account_invitations_inviter_idx ON paylink.account_invitations(inviter_id);
 ALTER TABLE paylink.account_invitations ENABLE ROW LEVEL SECURITY;
 
+-- Maps an original transfer to its compensating reversal transfer (later folded onto transfers).
 CREATE TABLE paylink.transfer_reversals (
  original_transfer_id uuid PRIMARY KEY REFERENCES paylink.transfers(id),
  reversing_transfer_id uuid NOT NULL UNIQUE REFERENCES paylink.transfers(id),
@@ -28,6 +31,7 @@ CREATE TABLE paylink.transfer_reversals (
 );
 ALTER TABLE paylink.transfer_reversals ENABLE ROW LEVEL SECURITY;
 
+-- Creates a 7-day co-owner invite after verifying ownership and auto-expiring any stale open invite.
 CREATE FUNCTION paylink.send_account_invitation(p_actor uuid,p_account uuid,p_username text)
 RETURNS paylink.account_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$
 DECLARE target uuid; invitation paylink.account_invitations; stamp timestamptz;
@@ -56,6 +60,7 @@ BEGIN
  RETURN invitation;
 END $$;
 
+-- Accepts, declines, or cancels an invitation; accepting adds the invitee to account_holders atomically.
 CREATE FUNCTION paylink.decide_account_invitation(p_actor uuid,p_invitation uuid,p_decision text)
 RETURNS paylink.account_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$
 DECLARE invitation paylink.account_invitations; stamp timestamptz;
@@ -91,6 +96,7 @@ BEGIN
  RETURN invitation;
 END $$;
 
+-- Lists invitations sent or received by the user, deriving 'expired' on read if past expires_at.
 CREATE FUNCTION paylink.list_account_invitations(p_actor uuid)
 RETURNS TABLE(id uuid,account_id uuid,inviter_id uuid,invitee_id uuid,
  created_at timestamptz,expires_at timestamptz,decision text,decided_at timestamptz,status text)
@@ -100,6 +106,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$
  ORDER BY i.created_at DESC,i.id DESC
 $$;
 
+-- Reverses a received payment by running a new compensating transfer in the opposite direction.
 CREATE FUNCTION paylink.reverse_transfer(p_actor uuid,p_original uuid,p_reason text,p_key uuid)
 RETURNS paylink.transfer_reversals LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$
 DECLARE original paylink.transfers; compensation paylink.transfers; reversal paylink.transfer_reversals;
@@ -133,6 +140,7 @@ BEGIN
  RETURN reversal;
 END $$;
 
+-- Returns a transfer's double-entry postings and any linked reversal as JSON for receipt views.
 CREATE FUNCTION paylink.transfer_detail(p_actor uuid,p_transfer uuid)
 RETURNS TABLE(transfer_id uuid,postings jsonb,reversal jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$

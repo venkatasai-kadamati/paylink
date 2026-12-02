@@ -1,6 +1,8 @@
+-- Lock accounts and transfers briefly while backfilling double-entry ledger rows.
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE paylink.bank_accounts, paylink.transfers IN SHARE ROW EXCLUSIVE MODE;
 
+-- Double-entry ledger: each transfer gets one negative debit row and one positive credit row.
 CREATE TABLE paylink.transfer_postings (
  transfer_id uuid NOT NULL REFERENCES paylink.transfers(id),
  side text NOT NULL CHECK (side IN ('debit','credit')),
@@ -13,12 +15,14 @@ CREATE TABLE paylink.transfer_postings (
 );
 ALTER TABLE paylink.transfer_postings ENABLE ROW LEVEL SECURITY;
 
+-- Backfill debit and credit postings for all existing transfers.
 INSERT INTO paylink.transfer_postings(transfer_id,side,account_id,delta_cents)
 SELECT t.id,p.side,p.account_id,p.delta_cents
 FROM paylink.transfers t
 CROSS JOIN LATERAL (VALUES ('debit',t.source_account_id,-t.amount_cents),
                            ('credit',t.destination_account_id,t.amount_cents)) p(side,account_id,delta_cents);
 
+-- Verify every account's stored balance matches opening_balance + sum(postings) before committing.
 DO $$
 BEGIN
  IF EXISTS (
@@ -33,6 +37,7 @@ END $$;
 
 CREATE INDEX transfer_postings_account_idx ON paylink.transfer_postings(account_id,transfer_id);
 
+-- Enforces that a transfer has both a matching debit and credit posting with exact opposite amounts.
 CREATE FUNCTION paylink.assert_transfer_postings(p_transfer uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,paylink AS $$
 BEGIN
@@ -66,6 +71,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION paylink.check_transfer_postings() FROM PUBLIC;
 
+-- Deferred constraint triggers run at COMMIT so transfers and their two postings can be inserted in the same transaction.
 CREATE CONSTRAINT TRIGGER transfers_require_postings
 AFTER INSERT OR UPDATE OF source_account_id,destination_account_id,amount_cents ON paylink.transfers
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION paylink.check_transfer_postings();
@@ -73,6 +79,7 @@ CREATE CONSTRAINT TRIGGER postings_match_transfer
 AFTER INSERT OR UPDATE OR DELETE ON paylink.transfer_postings
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION paylink.check_transfer_postings();
 
+-- Updated execute_transfer: now inserts both double-entry posting rows alongside the transfer record.
 CREATE OR REPLACE FUNCTION paylink.execute_transfer(
  p_actor uuid, p_source uuid, p_destination uuid, p_amount bigint,
  p_memo text, p_key uuid
