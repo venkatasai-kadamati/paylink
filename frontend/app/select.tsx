@@ -37,6 +37,9 @@ export function Select({
   const trigger = useRef<HTMLButtonElement>(null);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<{ side: "top" | "bottom"; offset: number }>({
+    side: "bottom", offset: 6,
+  });
   const [invalid, setInvalid] = useState(false);
   const [localValue, setLocalValue] = useState(
     defaultValue ?? (placeholder ? "" : options[0]?.value ?? ""),
@@ -79,7 +82,21 @@ export function Select({
         }}
         disabled={disabled || !options.length}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && trigger.current) {
+            const node = trigger.current;
+            const rect = node.getBoundingClientRect();
+            const labelTop = node.closest("label")?.getBoundingClientRect().top ?? rect.top;
+            const below = node.ownerDocument.documentElement.clientHeight - rect.bottom - 12;
+            const above = labelTop - 12;
+            // At high zoom, place a flipped menu above the persistent label,
+            // not just above its trigger. Radix still sizes the scroll viewport.
+            setPlacement(below < 240 && above > below
+              ? { side: "top", offset: rect.top - labelTop + 6 }
+              : { side: "bottom", offset: 6 });
+          }
+          setOpen(nextOpen);
+        }}
       >
         <SelectPrimitive.Trigger
           ref={attachTrigger}
@@ -104,7 +121,9 @@ export function Select({
           <SelectPrimitive.Content
             className="select-menu"
             position="popper"
-            sideOffset={6}
+            side={placement.side}
+            sideOffset={placement.offset}
+            avoidCollisions={false}
             collisionPadding={12}
             onEscapeKeyDown={(event) => {
               // Escape dismisses the menu, not its containing banking dialog.
