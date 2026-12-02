@@ -18,7 +18,7 @@ from uuid import uuid4
 import psycopg
 from dotenv import dotenv_values
 from playwright.sync_api import sync_playwright, expect
-from browser_support import launch_chromium
+from browser_support import launch_chromium, choose_option
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=os.getenv('PAYLINK_PUBLIC_URL','https://paylink-radiant690s-projects.vercel.app').rstrip('/')
@@ -69,8 +69,8 @@ def account(page,username,label,kind='checking'):
     if rows:return str(rows[0][0])
     page.get_by_role('button',name='Link a bank account').click()
     dialog=page.get_by_role('dialog')
-    dialog.locator('select[name=bank_id]').select_option(label='Meridian Bank')
-    dialog.locator('select[name=account_type]').select_option(kind)
+    choose_option(dialog.get_by_role('combobox', name='Bank', exact=True), label='Meridian Bank')
+    choose_option(dialog.get_by_role('combobox', name='Account type'), kind)
     dialog.get_by_label('Give it a name').fill(label)
     dialog.get_by_role('button',name='Create simulated account').click()
     expect(dialog).not_to_be_visible(timeout=15000)
@@ -95,7 +95,7 @@ try:
     sai.get_by_role('button',name='Accounts',exact=True).click()
     sai.get_by_role('button',name='Add joint owner').click()
     dialog=sai.get_by_role('dialog')
-    dialog.get_by_label('Account to share').select_option(shared)
+    choose_option(dialog.get_by_role('combobox', name='Account to share'), shared)
     dialog.get_by_label("New owner's username").fill('siddhardth')
     dialog.get_by_role('button',name='Confirm joint owner').click()
     expect(dialog).not_to_be_visible(timeout=15000)
@@ -112,7 +112,7 @@ try:
     last4=db('SELECT right(account_number,4) FROM paylink.bank_accounts WHERE id=%s',(dest,))[0][0]
     dialog.get_by_role('button',name=re.compile(r'Siddhardth @siddhardth · Meridian Bank ••'+re.escape(last4))).click()
     dialog.get_by_role('button',name='Continue',exact=True).click()
-    dialog.get_by_label('From account').select_option(source)
+    choose_option(dialog.get_by_role('combobox', name='From account'), source)
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('999999')
     dialog.get_by_role('button',name='Review transfer').click()
     expect(dialog.get_by_role('alert')).to_contain_text('does not have enough funds')
@@ -160,8 +160,8 @@ try:
     record('Reloaded history, exact transfer details, real CSV download and recipient receipt verified')
     sid.get_by_role('button',name='Overview',exact=True).click()
     sid.get_by_role('button',name='Move between accounts').click()
-    dialog=sid.get_by_role('dialog');dialog.get_by_label('From account').select_option(shared)
-    dialog.get_by_label('To account').select_option(dest)
+    dialog=sid.get_by_role('dialog');choose_option(dialog.get_by_role('combobox', name='From account'), shared)
+    choose_option(dialog.get_by_role('combobox', name='To account'), dest)
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('1.00')
     dialog.get_by_placeholder('e.g. Lunch').fill('Hosted joint-owner acceptance')
     dialog.get_by_role('button',name='Review transfer').click();dialog.get_by_role('button',name='Confirm & send').click()

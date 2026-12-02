@@ -5,7 +5,7 @@ import platform
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from browser_support import launch_chromium
+from browser_support import launch_chromium, choose_option
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 from dotenv import dotenv_values
@@ -97,7 +97,7 @@ try:
     expect(dialog.get_by_role('button',name='Remove saved recipient')).to_be_visible()
     record('Saved recipient persists and can start another payment')
     dialog.get_by_role('button',name='Continue',exact=True).click()
-    dialog.get_by_label('From account').select_option(str(source[0]))
+    choose_option(dialog.get_by_role('combobox', name='From account'), str(source[0]))
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('999999')
     dialog.get_by_role('button',name='Review transfer').click()
     expect(dialog.get_by_role('alert')).to_contain_text('does not have enough funds')
@@ -162,7 +162,7 @@ try:
     expect(page.get_by_role('dialog').get_by_text('THE LITTLE DETAILS')).to_have_count(0)
     page.screenshot(path=str(ARTIFACTS/'06-transfer-details.png'),full_page=False)
     receipt=page.get_by_role('dialog',name='Transfer details')
-    receipt.get_by_label('Spending category').select_option('food')
+    choose_option(receipt.get_by_role('combobox', name='Spending category'), 'food')
     receipt.get_by_role('button',name='Save category').click()
     expect(receipt.get_by_text('Category saved',exact=True)).to_be_visible()
     assert db('SELECT category_code FROM paylink.transfer_categories WHERE transfer_id=%s',(row[0],))[0][0]=='food'
@@ -197,7 +197,7 @@ try:
     panel=recipient_page.get_by_role('region',name='Payment requests')
     panel.get_by_text('Request money',exact=True).click()
     panel.get_by_label('Payer username').fill('sai')
-    panel.get_by_label('Deposit to').select_option(str(recipient[0]))
+    choose_option(panel.get_by_role('combobox', name='Deposit to'), str(recipient[0]))
     panel.get_by_label('Requested amount').fill('4.25')
     memo='Browser payment request '+uuid4().hex[:8]
     panel.get_by_label('Request note').fill(memo)
@@ -211,7 +211,7 @@ try:
     page.get_by_role('button',name='Accounts',exact=True).click()
     incoming=page.locator('.payment-request-list li').filter(has_text=memo)
     expect(incoming).to_be_visible()
-    incoming.get_by_label('Pay from').select_option(str(source[0]))
+    choose_option(incoming.get_by_role('combobox', name='Pay from'), str(source[0]))
     with page.expect_response(lambda r:r.url.endswith(f'/payment-requests/{request_id}/decision')) as paid:
         incoming.get_by_role('button',name='Pay request').click()
     assert paid.value.ok
@@ -238,7 +238,7 @@ try:
     sent_label=f'${(sent_before+1234)/100:,.2f}'
     expect(page.locator('.chart-data tr').filter(has=page.get_by_text(local_date_label,exact=True)).locator('td').last).to_have_text(sent_label)
     expect(page.locator('.cashflow-day')).to_have_count(7)
-    page.locator('.cashflow-explorer select').select_option(local_day.isoformat())
+    choose_option(page.get_by_role('combobox', name='Explore a day'), local_day.isoformat())
     expect(page.locator('.cashflow-selection')).to_contain_text(sent_label+' out')
     assert any(float(bar.evaluate('el=>el.style.height.replace("px","")'))>2 for bar in page.locator('.cashflow-out').all())
     record('Activity, Insights chart and daily amounts use the same Honolulu date at a Chicago day boundary')
@@ -284,9 +284,9 @@ try:
     record('Balances match personal and joint accounts in the database; mask hides totals and rows')
     page.get_by_role('button',name='Overview',exact=True).click()
     page.get_by_role('button',name='Move between accounts').click()
-    dialog=page.get_by_role('dialog');dialog.get_by_label('From account').select_option(str(source[0]))
+    dialog=page.get_by_role('dialog');choose_option(dialog.get_by_role('combobox', name='From account'), str(source[0]))
     savings=db("SELECT id FROM paylink.bank_accounts WHERE label='Rainy day fund'")[0][0]
-    dialog.get_by_label('To account').select_option(str(savings))
+    choose_option(dialog.get_by_role('combobox', name='To account'), str(savings))
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('1.00')
     dialog.get_by_placeholder('e.g. Lunch').fill('Browser validation — internal')
     dialog.get_by_role('button',name='Review transfer').click();dialog.get_by_role('button',name='Confirm & send').click()
@@ -295,7 +295,7 @@ try:
     dialog.get_by_role('button',name='Back to overview').click()
     record('Own-account transfer through UI')
     page.get_by_role('button',name='Link a bank account').click()
-    dialog=page.get_by_role('dialog');dialog.locator('select[name=bank_id]').select_option(label='Meridian Bank')
+    dialog=page.get_by_role('dialog');choose_option(dialog.get_by_role('combobox', name='Bank', exact=True), label='Meridian Bank')
     dialog.get_by_label('Give it a name').fill('Browser validation account')
     dialog.get_by_role('button',name='Create simulated account').click()
     expect(page.get_by_role('button').filter(has_text='Browser validation account')).to_be_visible()
@@ -305,7 +305,7 @@ try:
     page.get_by_role('button',name='Accounts',exact=True).click()
     page.get_by_role('button',name='Add joint owner',exact=True).click()
     dialog=page.get_by_role('dialog')
-    dialog.get_by_label('Account to share').select_option(str(account[0]))
+    choose_option(dialog.get_by_role('combobox', name='Account to share'), str(account[0]))
     dialog.get_by_label("New owner's username").fill('siddhardth')
     dialog.get_by_role('button',name='Send invitation').click()
     expect(page.get_by_role('dialog')).not_to_be_visible()
@@ -330,10 +330,10 @@ try:
     expect(page.get_by_role('button').filter(has_text='Browser validation account')).to_be_visible()
     page.get_by_role('button',name='Move between accounts').click()
     dialog=page.get_by_role('dialog')
-    dialog.get_by_label('From account').select_option(str(account[0]))
+    choose_option(dialog.get_by_role('combobox', name='From account'), str(account[0]))
     expect(dialog.locator('.transfer-account-detail')).to_contain_text('Joint')
     expect(dialog.locator('.shared-account-note')).to_contain_text('all owners')
-    dialog.get_by_label('To account').select_option(str(recipient[0]))
+    choose_option(dialog.get_by_role('combobox', name='To account'), str(recipient[0]))
     expect(dialog.locator('.transfer-destination-detail')).to_contain_text('Personal')
     dialog.get_by_role('textbox',name='Amount',exact=True).fill('0.50')
     dialog.get_by_placeholder('e.g. Lunch').fill('Browser validation — joint spend')

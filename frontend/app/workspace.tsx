@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "./select";
 import { useEffect, useRef, useState, useCallback, FormEvent } from "react";
 import { cleanText, hasHiddenCharacters, MESSAGES, parseAmountCents, usernameProblem } from "./validation";
 import dynamic from "next/dynamic";
@@ -1094,18 +1095,14 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                       <div className="activity-advanced">
                       <label>
                         <span className="sr-only">Filter by account</span>
-                        <select
-                          aria-label="Filter by account"
+                        <Select
+                          label="Filter by account"
                           value={accountFilter}
-                          onChange={(e) => setAccountFilter(e.target.value)}
-                        >
-                          <option value="">All accounts</option>
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.label} · ••{a.last4}
-                            </option>
-                          ))}
-                        </select>
+                          onValueChange={setAccountFilter}
+                          options={[{ value: "", label: "All accounts" }, ...accounts.map((a) => ({
+                            value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}`,
+                          }))]}
+                        />
                       </label>
                       <label>
                         From
@@ -1675,26 +1672,20 @@ function TransferModal({
           )}
           <label>
             From account
-            <select
+            <Select
+              label="From account"
               value={source}
-              onChange={(e) => {
-                setSource(e.target.value);
+              onValueChange={(next) => {
+                setSource(next);
                 setAmountError("");
-                if (dest === e.target.value) setDest("");
+                if (dest === next) setDest("");
               }}
               required
-            >
-              <option value="" disabled>
-                Select an account
-              </option>
-              {accounts
-                .filter((a) => a.active)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label} · ••{a.last4}
-                  </option>
-                ))}
-            </select>
+              placeholder="Select an account"
+              options={accounts.filter((a) => a.active).map((a) => ({
+                value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}`,
+              }))}
+            />
           </label>
           {selected && (
             <div className="transfer-account-detail">
@@ -1725,20 +1716,16 @@ function TransferModal({
           {mode === "internal" && (
             <label>
               To account
-              <select
+              <Select
+                label="To account"
                 value={dest}
-                onChange={(e) => setDest(e.target.value)}
+                onValueChange={setDest}
                 required
-              >
-                <option value="">Choose destination</option>
-                {accounts
-                  .filter((a) => a.active && a.id !== source)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label} · ••{a.last4}
-                    </option>
-                  ))}
-              </select>
+                placeholder="Choose destination"
+                options={accounts.filter((a) => a.active && a.id !== source).map((a) => ({
+                  value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}`,
+                }))}
+              />
             </label>
           )}
           {mode === "internal" && ownDest && (
@@ -2009,23 +1996,14 @@ function LinkModal({
         <fieldset className="pending-fields" disabled={busy}>
           <label>
             Bank
-            <select name="bank_id" required defaultValue="">
-              <option value="" disabled>
-                Select a simulated bank
-              </option>
-              {banks.map((b) => (
-                <option value={b.id} key={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            <Select label="Bank" name="bank_id" required placeholder="Select a simulated bank"
+              options={banks.map((b) => ({ value: b.id, label: b.name }))} />
           </label>
           <label>
             Account type
-            <select name="account_type">
-              <option value="checking">Checking</option>
-              <option value="savings">Savings</option>
-            </select>
+            <Select label="Account type" name="account_type" options={[
+              { value: "checking", label: "Checking" }, { value: "savings", label: "Savings" },
+            ]} />
           </label>
           <label>
             Give it a name
@@ -2122,19 +2100,15 @@ function ShareModal({
         <fieldset className="pending-fields" disabled={busy}>
           <label>
             Account to share
-            <select
+            <Select
+              label="Account to share"
               name="account_id"
               required
               defaultValue={initialAccount || undefined}
-            >
-              {accounts
-                .filter((a) => a.active)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label} · ••{a.last4}
-                  </option>
-                ))}
-            </select>
+              options={accounts.filter((a) => a.active).map((a) => ({
+                value: a.id, label: a.label, detail: a.bank_name, suffix: `••${a.last4}`,
+              }))}
+            />
           </label>
           <label>
             New owner's username

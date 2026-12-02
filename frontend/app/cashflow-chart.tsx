@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Select } from "./select";
 
 export type CashFlowSeries = "both" | "received" | "sent";
 type Day = { day: string; received_cents: number; sent_cents: number };
@@ -60,10 +61,8 @@ export function CashFlowChart({ daily, view, hidden, selected, onSelect }: {
     </div>
     <label className="cashflow-explorer" htmlFor={id}>
       <span>Explore a day</span>
-      <select id={id} value={selected ?? ""} onChange={e => onSelect(e.target.value || null)}>
-        <option value="">Choose a date</option>
-        {daily.map(d => <option key={d.day} value={d.day}>{date(d.day)}</option>)}
-      </select>
+      <Select id={id} label="Explore a day" value={selected ?? ""} onValueChange={next => onSelect(next || null)}
+        options={[{ value: "", label: "Choose a date" }, ...daily.map(d => ({ value: d.day, label: date(d.day) }))]} />
     </label>
   </>;
 }

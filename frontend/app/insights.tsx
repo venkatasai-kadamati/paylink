@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "./select";
 import { useEffect, useState } from "react";
 import { CashFlowChart, type CashFlowSeries } from "./cashflow-chart";
 import {
@@ -144,14 +145,8 @@ export default function InsightDashboard({
         </div>
         <label>
           Account
-          <select value={account} onChange={(e) => setAccount(e.target.value)}>
-            <option value="">All my accounts</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
+          <Select label="Account" value={account} onValueChange={setAccount}
+            options={[{ value: "", label: "All my accounts" }, ...accounts.map((a) => ({ value: a.id, label: a.label }))]} />
         </label>
         <button
           className="button secondary small"
