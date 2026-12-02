@@ -55,4 +55,4 @@ dot -Tsvg docs/er-diagram.dot -o docs/er-diagram.svg
 dot -Tpng -Gdpi=140 docs/er-diagram.dot -o docs/er-diagram.png
 ```
 
-`scripts/export_docs.py` uses Pandoc, python-docx and LibreOffice. The Codex bundled document runtime supplies python-docx and a renderer on this Mac; pass its Python executable and set SOFFICE if needed. For a standalone environment install scripts/requirements-docs.txt and LibreOffice, then run the helper. PDF files are rendered from the final DOCX so their content and pagination agree. Visually inspect all pages after regeneration.
+`scripts/export_docs.py` uses Pandoc, python-docx and LibreOffice. Install `scripts/requirements-docs.txt` and LibreOffice, then run the helper. PDF files are rendered from the final DOCX so their content and pagination agree. Visually inspect all pages after regeneration.

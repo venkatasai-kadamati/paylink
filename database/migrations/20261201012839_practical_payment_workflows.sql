@@ -1,6 +1,7 @@
 -- Keep historical return receipts readable. The application can no longer issue a return.
 DROP FUNCTION paylink.reverse_transfer(uuid, uuid, text, uuid);
 
+-- Saved recipient shortcuts; composite FK guarantees the recipient actually owns the saved account.
 CREATE TABLE paylink.saved_recipients (
     user_id uuid NOT NULL REFERENCES paylink.users(id),
     recipient_id uuid NOT NULL,
@@ -11,6 +12,7 @@ CREATE TABLE paylink.saved_recipients (
     CHECK (user_id <> recipient_id)
 );
 
+-- Lookup table of fixed spending categories for tagging outgoing transfers.
 CREATE TABLE paylink.spending_categories (
     code text PRIMARY KEY,
     label text NOT NULL UNIQUE
@@ -18,6 +20,7 @@ CREATE TABLE paylink.spending_categories (
 INSERT INTO paylink.spending_categories (code, label) VALUES
     ('food', 'Food'), ('household', 'Household'), ('transport', 'Transport'), ('other', 'Other');
 
+-- Per-user category tags on transfers (one tag per user per transfer).
 CREATE TABLE paylink.transfer_categories (
     user_id uuid NOT NULL REFERENCES paylink.users(id),
     transfer_id uuid NOT NULL REFERENCES paylink.transfers(id),
@@ -25,6 +28,7 @@ CREATE TABLE paylink.transfer_categories (
     PRIMARY KEY (user_id, transfer_id)
 );
 
+-- Payment requests between users; CHECK guarantees paid_transfer_id is set if and only if status = 'paid'.
 CREATE TABLE paylink.payment_requests (
     id uuid PRIMARY KEY,
     requester_id uuid NOT NULL REFERENCES paylink.users(id),
@@ -46,6 +50,7 @@ ALTER TABLE paylink.spending_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE paylink.transfer_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE paylink.payment_requests ENABLE ROW LEVEL SECURITY;
 
+-- Pays or declines a pending request atomically; paying calls execute_transfer using request.id as idempotency key.
 CREATE FUNCTION paylink.resolve_payment_request(
     p_actor uuid, p_request uuid, p_source uuid, p_decision text
 ) RETURNS paylink.payment_requests
@@ -59,6 +64,7 @@ BEGIN
         RAISE EXCEPTION 'Invalid payment decision';
     END IF;
 
+    -- Lock the request row so concurrent pay/decline clicks cannot double-pay.
     SELECT * INTO request FROM paylink.payment_requests
     WHERE id = p_request AND payer_id = p_actor FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Request is unavailable'; END IF;
@@ -92,6 +98,7 @@ REVOKE ALL ON FUNCTION paylink.resolve_payment_request(uuid, uuid, uuid, text) F
 
 DO $$
 BEGIN
+    -- Grant backend role access and attach RLS policies to the new tables.
     IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'paylink_api') THEN
         GRANT SELECT, INSERT, DELETE ON paylink.saved_recipients TO paylink_api;
         GRANT SELECT ON paylink.spending_categories TO paylink_api;

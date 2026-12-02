@@ -4,6 +4,7 @@
 !.env.example
 frontend/node_modules/
 frontend/.next/
+frontend/AGENTS.md
 __pycache__/
 .pytest_cache/
 *.pyc

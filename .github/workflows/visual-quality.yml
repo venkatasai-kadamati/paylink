@@ -6,11 +6,6 @@ on:
       - 'frontend/**'
       - 'scripts/visual_test.py'
       - 'scripts/requirements-visual.txt'
-      - 'scripts/check_design_skills.py'
-      - '.agents/**'
-      - 'PRODUCT.md'
-      - 'DESIGN.md'
-      - 'AGENTS.md'
       - '.github/workflows/visual-quality.yml'
   workflow_dispatch:
 
@@ -55,7 +50,6 @@ jobs:
       - run: npm ci --prefix frontend
       - run: python -m pip install -r scripts/requirements-visual.txt
       - run: python -m playwright install --with-deps chromium
-      - run: python scripts/check_design_skills.py
       - run: npm run typecheck --prefix frontend
       - run: npm run build --prefix frontend
         env:

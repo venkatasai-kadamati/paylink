@@ -1,5 +1,6 @@
 SET LOCAL lock_timeout = '5s';
 
+-- Fold reversal links directly onto transfers (self-referencing FK) so the schema stays simpler.
 ALTER TABLE paylink.transfers
     ADD COLUMN reverses_transfer_id uuid UNIQUE REFERENCES paylink.transfers(id),
     ADD COLUMN reversal_reason text,
@@ -9,10 +10,12 @@ ALTER TABLE paylink.transfers
             AND reversal_reason IS NOT NULL AND length(btrim(reversal_reason)) BETWEEN 1 AND 140)
     );
 
+-- Backfill existing reversal links before dropping the old transfer_reversals table.
 UPDATE paylink.transfers t
 SET reverses_transfer_id = r.original_transfer_id, reversal_reason = r.reason
 FROM paylink.transfer_reversals r WHERE t.id = r.reversing_transfer_id;
 
+-- Update transfer_detail to read reversal info from the self-referencing columns on transfers.
 CREATE OR REPLACE FUNCTION paylink.transfer_detail(p_actor uuid, p_transfer uuid)
 RETURNS TABLE(transfer_id uuid, postings jsonb, reversal jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, paylink AS $$
@@ -31,6 +34,7 @@ $$;
 
 DROP TABLE paylink.transfer_reversals;
 
+-- Per-user monthly spending caps by category; month_start is always the 1st of the month.
 CREATE TABLE paylink.monthly_budgets (
     user_id uuid NOT NULL REFERENCES paylink.users(id),
     month_start date NOT NULL CHECK (isfinite(month_start) AND extract(day FROM month_start) = 1),
@@ -40,6 +44,7 @@ CREATE TABLE paylink.monthly_budgets (
 );
 ALTER TABLE paylink.monthly_budgets ENABLE ROW LEVEL SECURITY;
 
+-- Allow requesters to cancel their own pending payment requests.
 ALTER TABLE paylink.payment_requests
     DROP CONSTRAINT payment_requests_status_check,
     ADD CONSTRAINT payment_requests_status_check
@@ -51,6 +56,7 @@ DROP INDEX paylink.payment_requests_payer_idx;
 CREATE INDEX payment_requests_requester_idx ON paylink.payment_requests (requester_id);
 CREATE INDEX payment_requests_payer_idx ON paylink.payment_requests (payer_id);
 
+-- Updated resolve_payment_request: requester can cancel, payer can pay or decline.
 CREATE OR REPLACE FUNCTION paylink.resolve_payment_request(
     p_actor uuid, p_request uuid, p_source uuid, p_decision text
 ) RETURNS paylink.payment_requests

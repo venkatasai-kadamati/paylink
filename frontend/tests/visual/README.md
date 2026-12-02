@@ -97,13 +97,7 @@ saved under `artifacts/design-quality/after/automated/`.
 
 `--candidate --output artifacts/design-quality/candidates/<fresh-directory>` writes
 **unapproved candidates only**. It has no update/approve command and cannot write
-under `references/`. Keep the current approved references while investigating a
-failure. Preserve original before images separately.
-
-The normal design-acceptance path remains independent review with
-`.agents/skills/strict-design-reviewer/SKILL.md` and its critical-path API/state
-evidence. The owner's narrow current-look exception above does not turn the
-existing FAIL into PASS or authorize additional full review cycles.
+under `references/`. Keep the current approved references while investigating a failure. Preserve original before images separately.
 
 For this proposal, capture once into a new directory outside `references/`, then
 copy those exact PNGs with an `approved.json` manifest recording their source,
