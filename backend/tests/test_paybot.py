@@ -147,7 +147,7 @@ def test_groq_uses_local_fallback_when_it_cannot_answer(failure):
     assert not engine.used_groq
 
 
-def test_groq_largest_payment_is_selected_from_bounded_outgoing_history():
+def test_groq_payment_highlights_are_selected_from_bounded_outgoing_history():
     row = {'created_at': datetime(2026, 11, 23, tzinfo=timezone.utc), 'amount_cents': 100,
            'counterparty': 'Example recipient', 'direction': 'sent'}
     history = [row] * (paybot.GROQ_RECENT_LIMIT + 1)
@@ -158,6 +158,9 @@ def test_groq_largest_payment_is_selected_from_bounded_outgoing_history():
     context = paybot.groq_recent_activity(history, timezone.utc)
     assert len(context['transfers']) == paybot.GROQ_RECENT_LIMIT
     assert 'not all-time history' in context['scope']
+    assert context['latest_outgoing_payment'] == {
+        'date': '2026-11-23', 'direction': 'sent', 'amount': '$1.00', 'counterparty': 'Example recipient',
+    }
     assert context['largest_outgoing_payment'] == {
         'date': '2026-11-23', 'direction': 'sent', 'amount': '$12.34', 'counterparty': 'Largest outgoing recipient',
     }
