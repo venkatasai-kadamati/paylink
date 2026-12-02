@@ -12,6 +12,7 @@ Read in order. Written for someone with no database background.
 | 5 | [Request cycle](05-request-cycle.md) | Click -> API -> SQL transaction, per feature |
 | 6 | [Challenges and learning](06-challenges-and-learning.md) | What was hard and lessons |
 | 7 | [Cross-questions](07-cross-questions.md) | Likely professor questions with answers |
+| 8 | [Normalization](08-normalization.md) | Normal forms, how the 12 tables fit, and what we store twice |
 
 Source of truth: `database/migrations/`, `backend/app/main.py`,
 `scripts/seed_coursework.py`. Live counts and index list were checked read-only
