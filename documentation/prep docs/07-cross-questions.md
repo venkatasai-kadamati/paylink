@@ -186,6 +186,60 @@ idempotency key either creates the payment once or returns the existing receipt.
 pooling, stateless API (session in cookie). (Future) read replicas, partitioning
 transfers by month.
 
+## Money and ledger follow-ups
+
+**Q43. How do you keep currency calculations accurate?** PostgreSQL stores USD
+amounts and balances as whole cents in `bigint` columns such as
+`transfers.amount_cents` and `bank_accounts.balance_cents`. Adding and subtracting
+integer cents keeps database arithmetic exact.
+
+**Q44. What stops a retry from charging twice?** The browser generates a UUID at
+review and reuses it when retrying confirmation. `POST /api/transfers` passes it
+to `execute_transfer`. The database enforces `UNIQUE(initiated_by, idempotency_key)`
+on `transfers`. The function returns the original transfer for the same key and
+details, and rejects reuse of the key with different details for that user.
+
+**Q45. What if a payment fails after the debit but before the credit?**
+`execute_transfer` updates both balances and writes the transfer and its two
+postings in one database transaction. If any database step fails before commit,
+PostgreSQL rolls it all back. If only the response is lost after commit, retrying
+with the same key returns the existing transfer instead of charging again.
+
+**Q46. Why use `users.id` as the primary key when `username` is unique?**
+`username` is a unique, human-facing name used for lookup. `id` is a separate UUID
+that identifies the user in joins and foreign keys such as `account_holders.user_id`.
+If usernames ever change, those links can stay the same. The UUID also lets a
+relationship refer to a user without storing their username.
+
+**Q47. How do you tell $12 from $1.20 or 12 cents?** A `_cents` value is always
+in cents: `1200` means $12.00, `120` means $1.20, and `12` means $0.12. The app
+divides by 100 for display and formats the result as USD with two decimal places.
+
+**Q48. What is `balance_cents` versus `opening_balance_cents`?** In
+`bank_accounts`, `opening_balance_cents` is the starting amount before any
+postings. `balance_cents` is the current running balance, updated as money moves.
+
+**Q49. What are `reverses_transfer_id` and `reversal_reason` for? Is there a
+Return payment button?** There is no action or API endpoint for new returns.
+Open an old return or its original payment in Activity to see the reason and
+linked receipt ID. On a historical return row in `transfers`, `reverses_transfer_id`
+points to the original and `reversal_reason` records why it was returned. The
+return offsets the original with a separate transfer and postings, so the
+original stays intact for audit.
+
+**Q50. What is a transfer posting, and why double-entry?** A posting is one
+account's side of a transfer. `transfer_postings` records a negative `delta_cents`
+for the source debit and an equal positive `delta_cents` for the destination
+credit. The two entries net to zero: they show where the money went without
+creating or losing it. PostgreSQL checks that both entries match the transfer at
+commit.
+
+**Q51. How do you validate the stored balance?** The `paylink.account_reconciliation`
+view calculates each account's expected balance as `opening_balance_cents` plus
+the sum of its signed `transfer_postings.delta_cents` (zero if there are no
+postings). It compares that with `balance_cents`: `difference_cents` should be
+zero. Query 10 in the presentation SQL counts nonzero differences.
+
 ## If you do not know
 
 Say: *"I'd check that in the migration file - the schema is defined in
