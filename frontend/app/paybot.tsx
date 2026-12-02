@@ -56,7 +56,7 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
   }, [open, amountsHidden]);
 
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    if (log.current) log.current.scrollTop = messages.length ? log.current.scrollHeight : 0;
   }, [open, messages, waiting, error]);
 
   useEffect(() => () => request.current?.abort(), []);
