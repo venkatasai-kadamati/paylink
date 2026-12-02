@@ -26,8 +26,10 @@ GUIDES = {
     'joint_help': 'On Accounts, select Add joint owner. Choose the account and enter the person’s exact PayLink username. They must accept in Invitations before both owners can see and spend the shared balance. Invitations expire after seven days and can be cancelled before acceptance.',
     'csv_help': 'Open Activity and select Export CSV. The file contains your latest 200 transfers, including the amount, direction, and note. Search and filters do not change the export.',
     'period_help': 'I can total today, the last 7 days, the last 30 days, or this month. Please ask for one of those ranges.',
-    'unsupported': 'I can explain your balances, transfers, period totals, and top counterparties, or help with sending money, joint owners, and CSV exports. I can’t make transfers or change your accounts.',
+    'unsupported': 'I can explain your balances, transfers, period totals, spending by category, and top counterparties, or help with sending money, joint owners, and CSV exports. I can’t make transfers or change your accounts.',
 }
+
+CATEGORY_NOTE = 'Only outgoing payments are included. Payments without a category appear as Uncategorized.'
 
 
 def understand(question):
@@ -48,12 +50,14 @@ def understand(question):
         return 'counterparties', None
     if re.search(r'\b(?:balance|balances|available funds)\b', q):
         return 'balances', q
-    if re.search(r'\b(?:totals?|how much|volume|spent)\b', q):
+    by_category = re.search(r'\b(?:by categor(?:y|ies)|categor(?:y|ies) breakdown|spending categor(?:y|ies))\b', q)
+    aggregate = re.search(r'\b(?:totals?|how much|volume)\b', q)
+    if by_category or aggregate or re.search(r'\b(?:spend|spent|spending)\b', q):
         ranges = {
             'today': r'\btoday\b',
             'last 7 days': r'\b(?:(?:last|past)\s+)?(?:7|seven)\s+days\b',
             'last 30 days': r'\b(?:(?:last|past)\s+)?(?:30|thirty)\s+days\b',
-            'this month': r'\bthis month\b',
+            'this month': r'\b(?:this month|monthly)\b',
         }
         selected = [period for period, pattern in ranges.items() if re.search(pattern, q)]
         remaining = q
@@ -61,12 +65,15 @@ def understand(question):
             remaining = re.sub(pattern, '', remaining)
         # Never silently reinterpret an explicit calendar week or other interval.
         temporal = (r'\b(?:yesterday|tomorrow|days?|weeks?|months?|years?|quarters?|hours?|'
+                    r'daily|weekly|biweekly|quarterly|yearly|annual(?:ly)?|hourly|'
                     r'all time|since|between|before|after|january|february|march|april|may|june|'
                     r'july|august|september|october|november|december|monday|tuesday|wednesday|'
                     r'thursday|friday|saturday|sunday)\b|\b\d{1,4}[-/]\d{1,2}|\b\d{4}\b')
         if len(selected) > 1 or re.search(temporal, remaining):
             return 'period_help', None
-        return 'period', selected[0] if selected else 'this month'
+        if not (by_category or aggregate or selected) and re.search(r'\b(?:recent(?:ly)?|activity)\b', q):
+            return 'recent', None
+        return ('category_spending' if by_category else 'period'), selected[0] if selected else 'this month'
     if re.search(r'\b(?:lookup|look up|specific|find|receipt)\b', q):
         return 'lookup', None
     if re.search(r'\b(?:transactions?|transfers?|activity|payments?)\b', q):
@@ -143,6 +150,10 @@ def answer_display(kind, facts):
         return {'heading': facts['period'].capitalize(), 'rows': [
             {'label': label, 'value': facts[label.lower()]} for label in ('Sent', 'Received')
         ], 'note': 'Transfers between your accounts aren’t included.'}
+    if kind == 'category_spending' and facts['categories']:
+        return {'heading': f"Spending by category · {facts['period']}", 'rows': [
+            {'label': row['label'], 'value': row['amount']} for row in facts['categories']
+        ], 'note': CATEGORY_NOTE}
     if kind == 'counterparties':
         return {'heading': 'Top counterparties', 'rows': [
             {'label': r['name'], 'value': f"{r['count']} {'transfer' if r['count'] == 1 else 'transfers'}"}
@@ -171,6 +182,11 @@ class LocalProvider:
             return 'Paste a transfer ID from Activity to look up a transfer.'
         if kind == 'period':
             return f"{facts['period'].capitalize()}: sent {facts['sent']}, received {facts['received']}. Transfers between your accounts aren’t included."
+        if kind == 'category_spending':
+            if not facts['categories']:
+                return f"{facts['period'].capitalize()}: no outgoing payments found."
+            lines = '\n'.join(f"{row['label']}: {row['amount']}" for row in facts['categories'])
+            return f"Spending by category · {facts['period']}\n{lines}\n{CATEGORY_NOTE}"
         if kind == 'counterparties':
             if not facts:
                 return 'No counterparties found in your recent activity.'
