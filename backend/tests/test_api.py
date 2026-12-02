@@ -103,12 +103,13 @@ def test_decimal_amounts_not_coerced():
         r=c.post('/api/transfers',json={'source_account_id':'00000000-0000-0000-0000-000000000001','destination_account_id':'00000000-0000-0000-0000-000000000002','amount_cents':1.2,'idempotency_key':'00000000-0000-0000-0000-000000000003'})
         assert r.status_code==422
 
-def test_registered_workflow_authorization_insights_csv():
+def test_registered_workflow_authorization_insights_csv(monkeypatch):
     import csv,io
     from uuid import uuid4
     import psycopg
     from pathlib import Path
     from dotenv import dotenv_values
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'local')
     C=dotenv_values(Path(__file__).resolve().parents[2]/'.env')
     suffix=uuid4().hex[:10];name='api_'+suffix;other='other_'+suffix
     ids=[];account_ids=[];starter_ids=[]
@@ -201,7 +202,11 @@ def test_registered_workflow_authorization_insights_csv():
             assert c.get('/api/saved-recipients').json()==[]
 
             assert d.post(f'/api/transfers/{original}/category',json={'category_code':'food'}).status_code==404
+            question={'question':'Spending by category for the last 7 days'}
+            assert c.post('/api/paybot',json=question).json()['display']['rows']==[{'label':'Uncategorized','value':'$12.34'}]
             assert c.post(f'/api/transfers/{original}/category',json={'category_code':'food'}).status_code==200
+            assert c.post('/api/paybot',json=question).json()['display']['rows']==[{'label':'Food','value':'$12.34'}]
+            assert d.post('/api/paybot',json=question).json()['answer']=='Last 7 days: no outgoing payments found.'
             assert c.get(f'/api/transfers/{original}/detail').json()['category_code']=='food'
             assert d.get(f'/api/transfers/{original}/detail').json()['category_code'] is None
             assert {x['code']:x['total_cents'] for x in c.get('/api/spending-categories').json()}['food']==1234

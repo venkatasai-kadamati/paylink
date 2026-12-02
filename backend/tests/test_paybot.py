@@ -84,8 +84,14 @@ def test_period_totals_do_not_silently_reinterpret_calendar_ranges():
         assert paybot.understand(question) == ('period_help', None)
     for question, period in [('Totals today', 'today'), ('Totals past seven days', 'last 7 days'),
                              ('Totals last 30 days', 'last 30 days'), ('How much this month?', 'this month'),
-                             ('How much did I send?', 'this month')]:
+                             ('How much did I send?', 'this month'), ('Show monthly spending', 'this month')]:
         assert paybot.understand(question) == ('period', period)
+
+
+def test_spending_by_category_uses_the_same_supported_periods():
+    assert paybot.understand('How much did I spend by category this month?') == ('category_spending', 'this month')
+    assert paybot.understand('Spending by category for the last 7 days') == ('category_spending', 'last 7 days')
+    assert paybot.understand('Spending by category last week') == ('period_help', None)
 
 
 def test_named_balance_matches_longest_overlaps_and_independent_accounts():

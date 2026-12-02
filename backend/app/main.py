@@ -618,17 +618,28 @@ LOOKUP_SQL = HISTORY_MINE + '''
           ORDER BY h.joined_at,u.id LIMIT 1),'Account') AS counterparty
  FROM scoped t'''
 
-PERIOD_SQL = HISTORY_MINE + '''
+PERIOD_SCOPE = HISTORY_MINE + '''
  relevant AS (
-   SELECT t.amount_cents,
+   SELECT t.id, t.amount_cents,
      t.source_account_id IN(SELECT account_id FROM mine) AS outgoing,
      t.destination_account_id IN(SELECT account_id FROM mine) AS incoming
    FROM paylink.transfers t WHERE t.created_at >= %s AND t.created_at <= %s
      AND (t.source_account_id IN(SELECT account_id FROM mine)
-          OR t.destination_account_id IN(SELECT account_id FROM mine)))
+          OR t.destination_account_id IN(SELECT account_id FROM mine)))'''
+
+PERIOD_SQL = PERIOD_SCOPE + '''
  SELECT coalesce(sum(amount_cents) FILTER(WHERE outgoing AND NOT incoming),0)::bigint AS sent,
         coalesce(sum(amount_cents) FILTER(WHERE incoming AND NOT outgoing),0)::bigint AS received
  FROM relevant'''
+
+CATEGORY_SPENDING_SQL = PERIOD_SCOPE + '''
+ SELECT coalesce(category.label, 'Uncategorized') AS label, sum(t.amount_cents)::bigint AS amount_cents
+ FROM relevant t
+ LEFT JOIN paylink.transfer_categories tag ON tag.transfer_id=t.id AND tag.user_id=%s
+ LEFT JOIN paylink.spending_categories category ON category.code=tag.category_code
+ WHERE t.outgoing AND NOT t.incoming
+ GROUP BY category.label ORDER BY amount_cents DESC, label'''
+
 @app.get('/api/transfers')
 def history(user:User):
     with pool.connection() as c: return c.execute(HISTORY_SQL,(user['id'],)).fetchall()
@@ -649,10 +660,17 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
             facts = paybot.balance_facts(conn.execute(ACCOUNT_SQL, (uid,)).fetchall(), value)
         elif kind == 'lookup':
             facts = [paybot.transfer_facts(row, tz) for row in conn.execute(LOOKUP_SQL, (uid, value)).fetchall()]
-        elif kind == 'period':
+        elif kind in ('period', 'category_spending'):
             now = datetime.now(tz)
-            totals = conn.execute(PERIOD_SQL, (uid, paybot.period_start(now, value), now)).fetchone()
-            facts = {'period': value, 'sent': paybot.money(totals['sent']), 'received': paybot.money(totals['received'])}
+            bounds = (uid, paybot.period_start(now, value), now)
+            if kind == 'period':
+                totals = conn.execute(PERIOD_SQL, bounds).fetchone()
+                facts = {'period': value, 'sent': paybot.money(totals['sent']), 'received': paybot.money(totals['received'])}
+            else:
+                rows = conn.execute(CATEGORY_SPENDING_SQL, (*bounds, uid)).fetchall()
+                facts = {'period': value, 'categories': [
+                    {'label': row['label'], 'amount': paybot.money(row['amount_cents'])} for row in rows
+                ]}
         else:
             rows = conn.execute(HISTORY_SQL, (uid,)).fetchall()
             facts = paybot.counterparty_facts(rows) if kind == 'counterparties' else [paybot.transfer_facts(row, tz) for row in rows[:5]]
