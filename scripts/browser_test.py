@@ -75,8 +75,9 @@ try:
     timestamp=(datetime.now(timezone.utc)-timedelta(days=2)).replace(hour=7,minute=30,second=0,microsecond=0)
     local_day=timestamp.astimezone(ZoneInfo(browser_zone)).date()
     assert local_day!=timestamp.astimezone(ZoneInfo('America/Chicago')).date()
-    weekly_before=page.request.get('http://localhost:3000/api/insights',params={'time_zone':browser_zone}).json()['weekly']
-    sent_before=next(day['sent'] for day in weekly_before if day['day']==local_day.isoformat())
+    report_before=page.request.get('http://localhost:3000/api/insights/report',params={'days':7,'time_zone':browser_zone})
+    assert report_before.ok
+    sent_before=next(day['sent_cents'] for day in report_before.json()['daily'] if day['day']==local_day.isoformat())
     page.get_by_role('button',name='Send money',exact=True).click()
     dialog=page.get_by_role('dialog')
     dialog.get_by_placeholder('e.g. siddhardth').fill('siddhardth')
