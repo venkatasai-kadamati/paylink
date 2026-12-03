@@ -134,7 +134,7 @@ If a target is unhealthy, inspect ECS events, bootstrap/application CloudWatch l
 
 ## 4. Tear down after separate confirmation
 
-This is intended for ephemeral fixtures only: the RDS instance skips its final snapshot, ECR teardown deletes images, and the state bucket teardown deletes all versioned state objects. Do not use these commands if any account, name, bucket ownership, state or data is unexpected.
+This is intended for ephemeral fixtures only: the RDS instance skips its final snapshot, ECR teardown deletes images, and the state bucket teardown deletes all versioned state objects. Do not use these commands if any account, name, bucket ownership, state or data is unexpected. For a data-preserving nightly break, use the [nightly schedule](NIGHTLY_SCHEDULE.md) instead.
 
 ```bash
 # Confirm explicit approval to delete this exact disposable deployment.
