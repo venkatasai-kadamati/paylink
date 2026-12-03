@@ -5,7 +5,7 @@
 PayLink simulates peer-to-peer banking without moving real money.<br>
 Users can manage accounts, send and request payments, and track their spending.
 
-Live demos: [Vercel](https://paylink-radiant690s-projects.vercel.app/) · [AWS](https://paylinks.me/).
+Live demos: [Vercel](https://paylink-radiant690s-projects.vercel.app/) · [AWS](https://paylinks.me/). - aws deployment might be taken down eventually
 
 ## Main features
 
