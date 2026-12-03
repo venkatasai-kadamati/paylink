@@ -10,3 +10,4 @@ backend_max_capacity    = 2
 db_instance_class       = "db.t4g.micro"
 db_multi_az             = false
 public_demo_enabled     = true
+alarm_email             = "venkatasaikadamati@gmail.com"
