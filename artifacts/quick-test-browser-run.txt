@@ -1,7 +1,0 @@
-PASS: Login page offers User 1 Sai and User 2 Siddhardth before the regular form
-PASS: Other usernames rejected; unauthenticated access and cross-origin requests blocked
-PASS: User 1 Sai opens with one click and no password; signed session survives reload
-PASS: User 2 Siddhardth opens with one click and no password; signed session survives reload
-PASS: Isolated sessions retain the correct profile and can find each other as recipients
-PASS: Sign-out stays isolated; normal password validation and account balances preserved
-PASS: 390px mobile login has no overflow; no browser JavaScript errors

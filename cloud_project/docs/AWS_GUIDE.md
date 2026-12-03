@@ -25,7 +25,7 @@ PayLink is a class banking simulation. The live app runs in US East (N. Virginia
 | AWS Key Management Service (KMS) | Protects Terraform state, secrets, logs, and messaging. RDS retains its original KMS key. |
 | Amazon Simple Queue Service (SQS) | Queues transfer receipts and joint invitations; a dead-letter queue holds failed jobs. |
 | Amazon Simple Email Service (SES) | Configures demo email. The account is in the sandbox with no verified sender or recipient, so email is not sent. |
-| Amazon Bedrock | PayBot calls Nova Lite in us-east-2 through its ECS role. Nova Lite picks from read-only queries over the signed-in user's RDS rows and answers only from their results ([how](PAYBOT.md)). PayBot uses its built-in answers while the account's Bedrock daily token quota is 0. |
+| Amazon Bedrock | PayBot can use Nova Lite in us-east-2 through its ECS role, with read-only queries scoped to the signed-in user and built-in answers as a fallback. |
 
 ## Remote state and deployment
 
