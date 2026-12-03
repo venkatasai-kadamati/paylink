@@ -35,6 +35,8 @@ try:
     page.goto('http://localhost:3000');page.get_by_role('button',name='Sign in as Sai').click()
     expect(page.get_by_role('heading',name='Hello, Sai.')).to_be_visible()
     expect(page.get_by_text('Everyday checking',exact=True)).to_be_visible()
+    expect(page.locator('.balance-caption')).to_have_text('Across 3 accounts (2 personal, 1 joint)')
+    record('Overview balance caption counts personal and joint accounts separately')
     assert startup_requests.count('/api/workspace')==1,startup_requests
     assert not set(startup_requests)&{'/api/me','/api/health','/api/accounts','/api/transfers','/api/account-invitations','/api/insights'},startup_requests
     page.add_init_script('''window.authFlashed=false;
@@ -441,8 +443,16 @@ try:
     starter=db('''SELECT a.id,a.balance_cents,a.opening_balance_cents FROM paylink.bank_accounts a
         JOIN paylink.account_holders h ON h.account_id=a.id JOIN paylink.users u ON u.id=h.user_id WHERE u.username=%s''',(username,))
     assert len(starter)==1 and starter[0][1:]==(20000,20000)
+    expect(page.locator('.balance-caption')).to_have_text('Across 1 personal account')
     page.screenshot(path=str(ARTIFACTS/'09-new-account.png'),full_page=True)
     record('Registration automatically creates exactly one $200 checking account')
+    page.get_by_role('button',name='Link a bank account').click()
+    dialog=page.get_by_role('dialog')
+    choose_option(dialog.get_by_role('combobox',name='Bank',exact=True),label='Meridian Bank')
+    dialog.get_by_label('Give it a name').fill('Second personal account')
+    dialog.get_by_role('button',name='Create simulated account').click()
+    expect(page.locator('.balance-caption')).to_have_text('Across 2 personal accounts')
+    record('Overview balance caption counts personal-only accounts and updates after linking')
     assert not errors,errors
     record('No browser JavaScript errors')
     completed=True
