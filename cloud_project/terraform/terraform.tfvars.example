@@ -24,5 +24,7 @@ public_demo_enabled = true
 
 # Keep false for foundation staging, then set true after DB bootstrap succeeds.
 enable_app_services = false
+# Enable only after bootstrap and an operator-approved stop/restore rehearsal.
+# enable_nightly_schedule = true
 # Set a fresh Git commit tag for each release.
 image_tag = "candidate"

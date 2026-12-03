@@ -19,6 +19,7 @@ mock_provider "aws" {
 }
 
 mock_provider "random" {}
+mock_provider "archive" {}
 
 run "foundation_before_bootstrap" {
   command = plan
@@ -46,6 +47,11 @@ run "foundation_before_bootstrap" {
   }
 
   assert {
+    condition     = length(aws_scheduler_schedule.nightly) == 0
+    error_message = "The nightly schedules must be opt-in."
+  }
+
+  assert {
     condition     = [for s in local.bootstrap_secrets : s.name] == ["ADMIN_DATABASE_URL", "DATABASE_URL"]
     error_message = "The one-off task must inject owner and restricted DB credentials as secrets."
   }
@@ -57,6 +63,92 @@ run "foundation_before_bootstrap" {
       aws_cloudfront_distribution.app.default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
     )
     error_message = "Defer the TLS policy to the managed CloudFront certificate and redirect HTTP viewers to HTTPS."
+  }
+}
+
+run "nightly_blocked_before_bootstrap" {
+  command = plan
+
+  variables {
+    enable_nightly_schedule = true
+    enable_app_services     = false
+  }
+
+  assert {
+    condition     = length(aws_scheduler_schedule.nightly) == 0 && output.nightly_workflow_arn == null
+    error_message = "An unbootstrapped app cannot be started by the scheduler."
+  }
+}
+
+run "nightly_chicago_schedule" {
+  command = plan
+
+  variables {
+    enable_nightly_schedule = true
+    enable_app_services     = true
+    public_dns_domain       = "example.com"
+    frontend_desired_count  = 1
+    backend_desired_count   = 1
+  }
+
+  override_resource {
+    target          = aws_sfn_state_machine.nightly[0]
+    override_during = plan
+    values          = { arn = "arn:aws:states:us-east-1:123456789012:stateMachine:paylink-nightly" }
+  }
+
+  override_resource {
+    target          = aws_lambda_function.nightly[0]
+    override_during = plan
+    values          = { arn = "arn:aws:lambda:us-east-1:123456789012:function:paylink-nightly" }
+  }
+
+  override_resource {
+    target          = aws_acm_certificate.public[0]
+    override_during = plan
+    values = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/example"
+      domain_validation_options = [
+        {
+          domain_name           = "example.com"
+          resource_record_name  = "_apex.example.com."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_validation.acm-validations.aws."
+        },
+        {
+          domain_name           = "www.example.com"
+          resource_record_name  = "_www.www.example.com."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_validation.acm-validations.aws."
+        },
+      ]
+    }
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_scheduler_schedule.nightly)) == toset(["stop", "start"]) &&
+      aws_scheduler_schedule.nightly["stop"].schedule_expression == "cron(0 2 * * ? *)" &&
+      aws_scheduler_schedule.nightly["start"].schedule_expression == "cron(0 9 * * ? *)" &&
+      alltrue([for action, schedule in aws_scheduler_schedule.nightly :
+        schedule.schedule_expression_timezone == "America/Chicago" &&
+        schedule.flexible_time_window[0].mode == "OFF" &&
+        schedule.state == "ENABLED" &&
+        schedule.target[0].arn == output.nightly_workflow_arn &&
+        jsondecode(schedule.target[0].input).action == action
+      ])
+    )
+    error_message = "Use exact Chicago cron times and send each action to the restore workflow."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_sfn_state_machine.nightly[0].definition).TimeoutSeconds < 1800 &&
+      aws_lambda_function.nightly[0].environment[0].variables["PUBLIC_URL"] == "https://example.com" &&
+      aws_lambda_function.nightly[0].environment[0].variables["FRONTEND_COUNT"] == "1" &&
+      aws_lambda_function.nightly[0].environment[0].variables["BACKEND_COUNT"] == "1"
+    )
+    error_message = "The workflow must verify public readiness before 09:30 using the configured host and capacity."
   }
 }
 
