@@ -288,6 +288,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
     [startDate, setStartDate] = useState(""),
     [endDate, setEndDate] = useState("");
   const [receiptBusy, setReceiptBusy] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
   const [categoryVersion, setCategoryVersion] = useState(0);
   const [sessionError, setSessionError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -1317,11 +1318,14 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
       {selectedAccount && (
         <Modal
           title={selectedAccount.label}
+          busy={accountBusy}
           onClose={() => setSelectedAccount(null)}
         >
           <AccountDetails
+            key={selectedAccount.id}
             account={selectedAccount}
             hidden={hidden}
+            onPendingChange={setAccountBusy}
             onActivity={() => {
               nav("Activity");
               setAccountFilter(selectedAccount.id);
@@ -1331,6 +1335,12 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
               setShareAccount(selectedAccount.id);
               setSelectedAccount(null);
               setShare(true);
+            }}
+            onLeft={() => {
+              if (accountFilter === selectedAccount.id) setAccountFilter("");
+              setSelectedAccount(null);
+              refresh();
+              setToast(`Left ${selectedAccount.label}.`);
             }}
           />
         </Modal>

@@ -465,6 +465,15 @@ def account_owners(account_id:UUID,user:User):
           JOIN paylink.users u ON u.id=h.user_id WHERE h.account_id=%s ORDER BY h.joined_at,u.id''',
                          (account_id,)).fetchall()
 
+@app.post('/api/accounts/{account_id}/leave')
+def leave_account(account_id:UUID,user:User):
+    try:
+        with pool.connection() as c:
+            c.execute('SELECT paylink.leave_account(%s,%s)', (user['id'], account_id))
+    except errors.RaiseException as e:
+        raise HTTPException(409, e.diag.message_primary)
+    return {'left': True, 'account_id': str(account_id)}
+
 @app.post('/api/transfers',status_code=201)
 def send(body:TransferCreate,user:User,background:BackgroundTasks):
     try:

@@ -149,6 +149,7 @@ def case():
         c.execute('INSERT INTO paylink.account_holders(user_id,account_id) VALUES(%s,%s),(%s,%s)',(actor,a,other,b))
     yield actor,other,bank,a,b
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('DELETE FROM paylink.saved_recipients WHERE user_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.payment_requests WHERE requester_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)',(actor,other,actor,other))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s))',(a,b,a,b))
@@ -315,7 +316,7 @@ def test_application_schema_and_restricted_privileges():
         for table in ('bank_accounts','account_holders','transfers'):
             for privilege in ('INSERT','UPDATE','DELETE'):
                 assert not c.execute('SELECT has_table_privilege(current_user,%s,%s)',('paylink.'+table,privilege)).fetchone()[0]
-        for name in ('execute_transfer','open_account','add_account_holder'):
+        for name in ('execute_transfer','open_account','add_account_holder','leave_account'):
             assert c.execute("SELECT proconfig FROM pg_proc WHERE pronamespace='paylink'::regnamespace AND proname=%s",(name,)).fetchone()[0]==['search_path=pg_catalog, paylink']
 
 def test_idempotency_is_scoped_to_actor(case):
@@ -507,3 +508,46 @@ def test_deferred_posting_checks_reject_missing_and_mismatched_legs(case):
                     c.execute(query,args)
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         assert c.execute('SELECT count(*),sum(delta_cents) FROM paylink.transfer_postings WHERE transfer_id=%s',(sid,)).fetchone()==(2,0)
+
+def leave(actor,account):
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        return c.execute('SELECT paylink.leave_account(%s,%s)',(actor,account)).fetchone()[0]
+
+def test_leave_account_removes_holder_blocks_last_owner_and_frees_slot(case):
+    u,v,bank,a,b=case
+    with pytest.raises(errors.RaiseException,match='do not hold'):
+        leave(v,a)
+    with pytest.raises(errors.RaiseException,match='only owner'):
+        leave(u,a)
+    decide(v,invite(u,a,v))
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('INSERT INTO paylink.saved_recipients(user_id,recipient_id,account_id) VALUES(%s,%s,%s),(%s,%s,%s)',(u,v,a,u,v,b))
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        for _ in range(2):
+            c.execute("SELECT paylink.open_account(%s,%s,'savings','Slot filler')",(v,bank))
+        with pytest.raises(errors.RaiseException,match='four accounts'):
+            c.execute("SELECT paylink.open_account(%s,%s,'savings','Blocked fifth')",(v,bank))
+    assert leave(v,a)==a
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE account_id=%s',(a,)).fetchone()==(1,)
+        assert c.execute('SELECT count(*) FROM paylink.saved_recipients WHERE recipient_id=%s AND account_id=%s',(v,a)).fetchone()==(0,)
+        assert c.execute('SELECT count(*) FROM paylink.saved_recipients WHERE recipient_id=%s AND account_id=%s',(v,b)).fetchone()==(1,)
+    with psycopg.connect(C['DATABASE_URL']) as c:
+        assert c.execute("SELECT paylink.open_account(%s,%s,'savings','Freed slot')",(v,bank)).fetchone()[0]
+    with pytest.raises(errors.RaiseException,match='only owner'):
+        leave(u,a)
+
+def test_concurrent_leave_account_preserves_at_least_one_owner(case):
+    u,v,_,a,_=case
+    decide(v,invite(u,a,v))
+    def attempt(actor):
+        try:
+            leave(actor,a)
+            return True
+        except errors.RaiseException as e:
+            assert 'only owner' in str(e)
+            return False
+    with ThreadPoolExecutor(2) as workers:
+        assert sorted(workers.map(attempt,[u,v]))==[False,True]
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE account_id=%s',(a,)).fetchone()==(1,)

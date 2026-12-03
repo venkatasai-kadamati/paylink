@@ -10,6 +10,7 @@ import {
   Inbox,
   Landmark,
   LoaderCircle,
+  LogOut,
   RotateCcw,
   Users,
 } from "lucide-react";
@@ -501,16 +502,26 @@ export function AccountDetails({
   hidden,
   onActivity,
   onShare,
+  onLeft,
+  onPendingChange,
 }: {
   account: Account;
   hidden: boolean;
   onActivity: () => void;
   onShare: () => void;
+  onLeft: () => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [owners, setOwners] = useState<
       { full_name: string; username: string; joined_at: string }[]
     >([]),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [confirming, setConfirming] = useState(false),
+    [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    onPendingChange?.(leaving);
+    return () => onPendingChange?.(false);
+  }, [leaving, onPendingChange]);
   useEffect(() => {
     let cancelled = false;
     api<typeof owners>("/accounts/" + account.id + "/holders")
@@ -524,6 +535,18 @@ export function AccountDetails({
       cancelled = true;
     };
   }, [account.id]);
+  async function leaveAccount() {
+    setLeaving(true);
+    setError("");
+    try {
+      await api("/accounts/" + account.id + "/leave", {});
+      onLeft();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLeaving(false);
+    }
+  }
   return (
     <>
       <div className="account-detail-hero">
@@ -564,15 +587,70 @@ export function AccountDetails({
           {error}
         </p>
       )}
-      <button className="button primary full" onClick={onActivity}>
+      <button
+        className="button primary full"
+        disabled={leaving}
+        onClick={onActivity}
+      >
         View account activity
         <ArrowRight size={17} />
       </button>
       {account.active && (
-        <button className="button ghost full" onClick={onShare}>
+        <button
+          className="button ghost full"
+          disabled={leaving}
+          onClick={onShare}
+        >
           <Users size={17} />
           Invite a joint owner
         </button>
+      )}
+      {account.holder_count > 1 && !confirming && (
+        <button
+          className="button ghost full"
+          disabled={leaving}
+          onClick={() => {
+            setError("");
+            setConfirming(true);
+          }}
+        >
+          <LogOut size={17} />
+          Leave account
+        </button>
+      )}
+      {account.holder_count > 1 && confirming && (
+        <div className="return-form">
+          <h3>Leave {account.label}?</h3>
+          <p>
+            You will lose access to this shared account and its balance. The
+            remaining{" "}
+            {account.holder_count === 2 ? "owner keeps" : "owners keep"} the
+            account and its funds.
+          </p>
+          <div className="section-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={leaving}
+              onClick={() => setConfirming(false)}
+            >
+              Stay on account
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              disabled={leaving}
+              onClick={leaveAccount}
+            >
+              {leaving ? (
+                <LoaderCircle className="spin" size={16} />
+              ) : (
+                <LogOut size={16} />
+              )}
+              {leaving ? "Leaving account…" : "Confirm leave"}
+            </button>
+          </div>
+        </div>
       )}
     </>
   );
