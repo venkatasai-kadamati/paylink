@@ -6,6 +6,9 @@ from dotenv import dotenv_values
 import psycopg
 from psycopg import sql
 ROOT=Path(__file__).resolve().parents[1]
+migrations=sorted((ROOT/'database/migrations').glob('*.sql'))
+if not migrations:
+    raise SystemExit('No PostgreSQL migrations found.')
 config={**dotenv_values(ROOT/'.env'), **{k:v for k,v in os.environ.items() if k in ('ADMIN_DATABASE_URL','DATABASE_URL')}}
 api=urlparse(config['DATABASE_URL'])
 if unquote(api.username or '').split('.')[0]!='paylink_api':
@@ -16,7 +19,7 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
     c.execute('SELECT pg_advisory_xact_lock(56005600)')
     if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='paylink_api'").fetchone():
         c.execute(sql.SQL('CREATE ROLE paylink_api LOGIN PASSWORD {}').format(sql.Literal(unquote(api.password or ''))))
-    for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
+    for path in migrations:
         if c.execute('SELECT 1 FROM paylink_meta.migrations WHERE name=%s',(path.name,)).fetchone(): continue
         # Strip migration transaction wrappers; outer connection commits the version marker atomically.
         text=path.read_text().replace('BEGIN;\n','',1).removesuffix('COMMIT;\n')

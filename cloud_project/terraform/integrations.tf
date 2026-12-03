@@ -106,6 +106,8 @@ resource "aws_sqs_queue_redrive_allow_policy" "notification_failures" {
 
 resource "aws_sesv2_configuration_set" "notifications" {
   configuration_set_name = "${var.project_name}-notifications"
+
+  delivery_options {}
 }
 
 resource "aws_iam_role" "backend_task" {
