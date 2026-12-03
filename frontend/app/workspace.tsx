@@ -534,6 +534,12 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
     [0, 0],
   );
   const balance = personalBalance + jointBalance;
+  const jointCount = accounts.filter((a) => a.holder_count > 1).length;
+  const personalCount = accounts.length - jointCount;
+  const accountCounts = [
+    personalCount ? `${personalCount} personal ${personalCount === 1 ? "account" : "accounts"}` : "",
+    jointCount ? `${jointCount} joint ${jointCount === 1 ? "account" : "accounts"}` : "",
+  ].filter(Boolean);
   const visible = transfers.filter(
     (t) =>
       (!accountFilter ||
@@ -784,7 +790,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
                         {hidden ? "••••••" : money(balance)}
                       </strong>
                       <span className="balance-caption">
-                        Across {accounts.length} personal & joint accounts
+                        {accountCounts.length ? `Across ${accountCounts.join(" & ")}` : "No accounts yet"}
                       </span>
                     </div>
                     <OverviewChart daily={insights?.weekly ?? []} hidden={hidden} />
