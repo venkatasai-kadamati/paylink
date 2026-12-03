@@ -278,7 +278,7 @@ def test_bedrock_answers_free_form_questions_from_the_signed_in_users_rows(monke
     main.attempts.clear()
     try:
         with TestClient(main.app) as c:
-            for username in ('sai', 'siddhardth'):
+            for username in ('sai', 'dheeraj'):
                 assert c.post('/api/auth/demo', json={'username': username}).status_code == 200
                 accounts, history = c.get('/api/accounts').json(), c.get('/api/transfers').json()
                 body = c.post('/api/paybot', json={'question': 'Who did I pay and what is left?'}).json()
