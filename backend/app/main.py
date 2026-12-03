@@ -772,7 +772,16 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
         elif kind in ('period', 'category_spending'):
             now = datetime.now(tz)
             bounds = (uid, paybot.period_start(now, value), now)
-            if kind == 'period':
+            person = paybot.named_counterparty(body.question) if kind == 'period' else None
+            if person:
+                def total(direction):
+                    row = conn.execute(TRANSFER_SEARCH_SQL, {'uid': uid, 'start': bounds[1], 'end': now, 'direction': direction,
+                                                             'counterparty': person, 'category': None, 'limit': 1}).fetchone()
+                    return (row['match_total'], row['counterparty']) if row else (0, None)
+                (sent, to), (received, sender) = total('sent'), total('received')
+                facts = {'period': value, 'sent': paybot.money(sent), 'received': paybot.money(received),
+                         'counterparty': to or sender or person.title()}
+            elif kind == 'period':
                 totals = conn.execute(PERIOD_SQL, bounds).fetchone()
                 facts = {'period': value, 'sent': paybot.money(totals['sent']), 'received': paybot.money(totals['received'])}
             else:
@@ -780,6 +789,10 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
                 facts = {'period': value, 'categories': [
                     {'label': row['label'], 'amount': paybot.money(row['amount_cents'])} for row in rows
                 ]}
+        elif kind == 'budgets':
+            budgets = paybot_data_tools(conn, uid, tz)['get_monthly_budgets']()
+            facts = {'month': datetime.strptime(budgets['month'], '%Y-%m').strftime('%B %Y'),
+                     'categories': [row for row in budgets['categories'] if 'limit' in row]}
         else:
             rows = conn.execute(HISTORY_SQL, (uid,)).fetchall()
             facts = paybot.counterparty_facts(rows) if kind == 'counterparties' else [paybot.transfer_facts(row, tz) for row in rows[:5]]
