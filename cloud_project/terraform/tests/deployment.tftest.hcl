@@ -24,6 +24,11 @@ run "foundation_before_bootstrap" {
   command = plan
 
   assert {
+    condition     = aws_cloudwatch_metric_alarm.rds_cpu_high.dimensions["DBInstanceIdentifier"] == aws_db_instance.main.identifier
+    error_message = "The RDS CPU alarm must use the instance identifier, not the resource ID."
+  }
+
+  assert {
     condition = (
       length(aws_route53_zone.public) == 0 &&
       length(aws_acm_certificate.public) == 0 &&
