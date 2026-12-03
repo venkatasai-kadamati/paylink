@@ -116,7 +116,7 @@ resource "aws_ecs_task_definition" "backend" {
         ], local.additional_app_origins != "" ? [
         { name = "APP_ADDITIONAL_ORIGINS", value = local.additional_app_origins },
         ] : [], var.enable_backend_integrations ? [
-        { name = "PAYBOT_PROVIDER", value = "bedrock" },
+        { name = "PAYBOT_PROVIDER", value = var.paybot_groq_api_key_secret_arn != null ? "groq" : "bedrock" },
         { name = "PAYBOT_BEDROCK_MODEL_ID", value = var.paybot_model_id },
         { name = "PAYBOT_BEDROCK_REGION", value = var.paybot_region },
         { name = "PAYLINK_NOTIFICATION_QUEUE_URL", value = aws_sqs_queue.notifications.url },
@@ -124,7 +124,7 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "PAYLINK_EMAIL_DEMO_RECIPIENT", value = coalesce(var.notification_to_email, "disabled") },
         { name = "PAYLINK_SES_CONFIGURATION_SET", value = aws_sesv2_configuration_set.notifications.configuration_set_name },
       ] : [])
-      secrets = [
+      secrets = concat([
         {
           name      = "DATABASE_URL"
           valueFrom = "${aws_secretsmanager_secret.app.arn}:database_url::"
@@ -133,7 +133,9 @@ resource "aws_ecs_task_definition" "backend" {
           name      = "JWT_SECRET"
           valueFrom = "${aws_secretsmanager_secret.app.arn}:jwt_secret::"
         }
-      ]
+        ], var.paybot_groq_api_key_secret_arn != null ? [
+        { name = "GROQ_API_KEY", valueFrom = var.paybot_groq_api_key_secret_arn },
+      ] : [])
       logConfiguration = {
         logDriver = "awslogs"
         options = {

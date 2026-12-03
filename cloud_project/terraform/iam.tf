@@ -22,9 +22,10 @@ data "aws_iam_policy_document" "ecs_execution_secrets" {
   statement {
     sid     = "ReadAppSecret"
     actions = ["secretsmanager:GetSecretValue"]
-    resources = [
-      aws_secretsmanager_secret.app.arn,
-    ]
+    resources = concat(
+      [aws_secretsmanager_secret.app.arn],
+      var.paybot_groq_api_key_secret_arn != null ? [var.paybot_groq_api_key_secret_arn] : [],
+    )
   }
   statement {
     sid       = "DecryptAppSecret"
