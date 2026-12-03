@@ -40,18 +40,9 @@ Browser --HTTPS--> CloudFront --VPC Origin (private)--> Internal ALB (1)
 | `docker/`                             | Images for ECR                               |
 | `scripts/`                            | Build/push, plan helpers, DB bootstrap       |
 | `docs/diagrams/`                      | Service + network diagrams (1 ALB clarified) |
-| `docs/PROFESSOR_QA.md`                | 2 nodes, CloudFront+ALB, ALB/AZs, Fargate    |
 | `docs/DEPLOYMENT_GUIDE.md`            | Deploy steps                                 |
-| `docs/SCREENSHOTS_AND_VIDEO_GUIDE.md` | Evidence index                               |
 | `docs/COST_NOTES.md`                  | Cost / shutdown                              |
-| `docs/EXPERIMENTS.md`                 | Scaling / failover labs                      |
-| `artifacts/screenshots/`              | UI, Console, ad-hoc proof                    |
-| `artifacts/video/`                    | Showcase MP4                                 |
 
 ## Validate and deploy
 
 Use the [deployment runbook](docs/DEPLOYMENT_GUIDE.md) for offline validation and the approval-gated sequence: configure S3 state → plan the foundation → publish ARM64 images → bootstrap the database → enable ECS services → verify through CloudFront → tear down the disposable stack.
-
-## Professor Q&A
-
-[docs/PROFESSOR_QA.md](docs/PROFESSOR_QA.md) — why 2 nodes, CloudFront + ALB / VPC origin, one ALB across AZs, Fargate via IaC.

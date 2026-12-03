@@ -8,8 +8,8 @@ frontend/AGENTS.md
 __pycache__/
 .pytest_cache/
 *.pyc
-artifacts/*.log
-artifacts/*.pid
+/artifacts/
+/cloud_project/artifacts/
 supabase/.temp/
 *.tsbuildinfo
 .cache/
@@ -25,7 +25,3 @@ cloud_project/terraform/*.tfstate
 cloud_project/terraform/*.tfstate.*
 cloud_project/terraform/tfplan
 cloud_project/terraform/terraform.tfvars
-
-# Local CloudWatch runtime log captures (screenshots and other deliverables remain tracked).
-cloud_project/artifacts/screenshots/**/backend-recent-logs.txt
-cloud_project/artifacts/screenshots/**/frontend-recent-logs.txt

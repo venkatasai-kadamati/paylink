@@ -21,6 +21,8 @@ from playwright.sync_api import sync_playwright, expect
 from browser_support import launch_chromium, choose_option
 
 ROOT=Path(__file__).resolve().parents[1]
+ARTIFACTS=ROOT/'artifacts'
+ARTIFACTS.mkdir(exist_ok=True)
 BASE=os.getenv('PAYLINK_PUBLIC_URL','https://paylink-radiant690s-projects.vercel.app').rstrip('/')
 C=dotenv_values(ROOT/'.env.hosted')
 if urlparse(C['DATABASE_URL']).hostname in ('localhost','127.0.0.1'):
@@ -41,7 +43,7 @@ def db(query,args=()):
     with psycopg.connect(C['DATABASE_URL']) as c:
         c.execute('SET TRANSACTION READ ONLY')
         return c.execute(query,args).fetchall()
-def screenshot(page,name):page.screenshot(path=str(ROOT/'artifacts'/('hosted-'+name+'.png')),full_page=True)
+def screenshot(page,name):page.screenshot(path=str(ARTIFACTS/('hosted-'+name+'.png')),full_page=True)
 def login(page,profile):
     page.goto(BASE,wait_until='networkidle')
     expect(page.get_by_role('heading',name='Sign in to PayLink')).to_be_visible()
@@ -189,4 +191,4 @@ try:
     browser.close()
 finally:
     evidence['passed']=steps;evidence['javascript_errors']=errors
-    (ROOT/'artifacts/hosted-browser-results.json').write_text(json.dumps(evidence,indent=2)+'\n')
+    (ARTIFACTS/'hosted-browser-results.json').write_text(json.dumps(evidence,indent=2)+'\n')

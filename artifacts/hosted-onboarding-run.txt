@@ -1,7 +1,0 @@
-PASS: Signed-out testing guide works on hover and click
-PASS: Private onboarding profile signed in
-PASS: Exactly one $200 checking account and ownership row persisted in Supabase
-PASS: Removed wording absent; navigation and account labels use readable type sizes
-PASS: Signed-in guide includes recipient lookup, review, history, CSV, joint ownership and safeguards
-PASS: 390px account and guide layouts have no page overflow
-PASS: All prior account balances and opening balances preserved; no JavaScript errors

@@ -1,8 +1,0 @@
-[
-    {
-        "port": 8000,
-        "az": "us-east-1b",
-        "status": "healthy",
-        "reason": null
-    }
-]
