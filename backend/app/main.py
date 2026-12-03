@@ -537,29 +537,31 @@ def spending_categories(user: User):
 def budget_month():
     return datetime.now(ZoneInfo('America/Chicago')).date().replace(day=1)
 
+BUDGET_SQL = '''WITH bounds AS (SELECT %s::date AS month_start),
+    spending AS (
+        SELECT tag.category_code, sum(t.amount_cents)::bigint AS spent_cents
+        FROM paylink.transfer_categories tag
+        JOIN paylink.transfers t ON t.id=tag.transfer_id
+        CROSS JOIN bounds
+        WHERE tag.user_id=%s
+          AND t.created_at >= bounds.month_start::timestamp AT TIME ZONE 'America/Chicago'
+          AND t.created_at < (bounds.month_start + interval '1 month') AT TIME ZONE 'America/Chicago'
+        GROUP BY tag.category_code
+    )
+    SELECT category.code, category.label, coalesce(spending.spent_cents, 0) AS spent_cents,
+           budget.limit_cents
+    FROM paylink.spending_categories category
+    CROSS JOIN bounds
+    LEFT JOIN spending ON spending.category_code=category.code
+    LEFT JOIN paylink.monthly_budgets budget
+        ON budget.user_id=%s AND budget.month_start=bounds.month_start AND budget.category_code=category.code
+    ORDER BY category.label'''
+
 @app.get('/api/spending-budgets')
 def spending_budgets(user: User):
     month = budget_month()
     with pool.connection() as c:
-        categories = c.execute('''WITH bounds AS (SELECT %s::date AS month_start),
-            spending AS (
-                SELECT tag.category_code, sum(t.amount_cents)::bigint AS spent_cents
-                FROM paylink.transfer_categories tag
-                JOIN paylink.transfers t ON t.id=tag.transfer_id
-                CROSS JOIN bounds
-                WHERE tag.user_id=%s
-                  AND t.created_at >= bounds.month_start::timestamp AT TIME ZONE 'America/Chicago'
-                  AND t.created_at < (bounds.month_start + interval '1 month') AT TIME ZONE 'America/Chicago'
-                GROUP BY tag.category_code
-            )
-            SELECT category.code, category.label, coalesce(spending.spent_cents, 0) AS spent_cents,
-                   budget.limit_cents
-            FROM paylink.spending_categories category
-            CROSS JOIN bounds
-            LEFT JOIN spending ON spending.category_code=category.code
-            LEFT JOIN paylink.monthly_budgets budget
-                ON budget.user_id=%s AND budget.month_start=bounds.month_start AND budget.category_code=category.code
-            ORDER BY category.label''', (month, user['id'], user['id'])).fetchall()
+        categories = c.execute(BUDGET_SQL, (month, user['id'], user['id'])).fetchall()
     return {'month_start': month, 'categories': categories}
 
 @app.post('/api/spending-budgets')
@@ -659,6 +661,84 @@ CATEGORY_SPENDING_SQL = PERIOD_SCOPE + '''
  WHERE t.outgoing AND NOT t.incoming
  GROUP BY category.label ORDER BY amount_cents DESC, label'''
 
+TRANSFER_SEARCH_SQL = '''WITH mine AS (SELECT account_id FROM paylink.account_holders WHERE user_id=%(uid)s),
+ scoped AS (
+   SELECT t.id, t.amount_cents, t.memo, t.created_at, t.source_account_id, t.destination_account_id,
+          t.source_account_id IN(SELECT account_id FROM mine) AS outgoing,
+          t.destination_account_id IN(SELECT account_id FROM mine) AS incoming
+   FROM paylink.transfers t WHERE t.created_at >= %(start)s AND t.created_at <= %(end)s
+     AND (t.source_account_id IN(SELECT account_id FROM mine)
+          OR t.destination_account_id IN(SELECT account_id FROM mine))),
+ labeled AS (
+   SELECT t.*, CASE WHEN t.outgoing AND t.incoming THEN 'internal'
+                    WHEN t.outgoing THEN 'sent' ELSE 'received' END AS direction,
+     COALESCE((SELECT u.full_name FROM paylink.account_holders h JOIN paylink.users u ON u.id=h.user_id
+       WHERE h.account_id=CASE WHEN t.outgoing THEN t.destination_account_id ELSE t.source_account_id END
+       ORDER BY h.joined_at,u.id LIMIT 1),'Account') AS counterparty,
+     (SELECT c.label FROM paylink.transfer_categories tag JOIN paylink.spending_categories c ON c.code=tag.category_code
+       WHERE tag.transfer_id=t.id AND tag.user_id=%(uid)s) AS category
+   FROM scoped t)
+ SELECT amount_cents, memo, created_at, direction, counterparty, category,
+        count(*) OVER () AS match_count, sum(amount_cents) OVER ()::bigint AS match_total
+ FROM labeled
+ WHERE (%(direction)s::text IS NULL OR direction=%(direction)s)
+   AND (%(counterparty)s::text IS NULL OR counterparty ILIKE '%%' || %(counterparty)s || '%%')
+   AND (%(category)s::text IS NULL OR category ILIKE %(category)s)
+ ORDER BY created_at DESC LIMIT %(limit)s'''
+
+def paybot_data_tools(conn, uid, tz):
+    """Read-only queries Bedrock may request; each one is scoped to the signed-in user."""
+    today = datetime.now(tz).date()
+
+    def day_range(start_date, end_date, default_start):
+        end = date.fromisoformat(end_date) if end_date else today
+        start = date.fromisoformat(start_date) if start_date else default_start
+        if start > end:
+            raise ValueError('start_date is after end_date')
+        return (datetime.combine(start, datetime.min.time(), tz),
+                datetime.combine(end + timedelta(days=1), datetime.min.time(), tz) - timedelta(microseconds=1))
+
+    def get_accounts():
+        facts = paybot.balance_facts(conn.execute(ACCOUNT_SQL, (uid,)).fetchall(), '')
+        return {key: facts[key] for key in ('total', 'personal', 'joint', 'accounts')}
+
+    def search_transfers(start_date=None, end_date=None, direction=None, counterparty=None, category=None, limit=10):
+        if direction not in (None, 'sent', 'received', 'internal'):
+            raise ValueError('direction must be sent, received, or internal')
+        start, end = day_range(start_date, end_date, date(2000, 1, 1))
+        rows = conn.execute(TRANSFER_SEARCH_SQL, {
+            'uid': uid, 'start': start, 'end': end, 'direction': direction, 'limit': min(max(int(limit), 1), 25),
+            'counterparty': (counterparty or '').strip() or None, 'category': (category or '').strip() or None,
+        }).fetchall()
+        return {'match_count': rows[0]['match_count'] if rows else 0,
+                'match_total': paybot.money(rows[0]['match_total'] if rows else 0),
+                'transfers': [{**paybot.transfer_facts(row, tz), 'memo': row['memo'], 'category': row['category']}
+                              for row in rows]}
+
+    def get_period_totals(start_date=None, end_date=None):
+        totals = conn.execute(PERIOD_SQL, (uid, *day_range(start_date, end_date, today.replace(day=1)))).fetchone()
+        return {'sent': paybot.money(totals['sent']), 'received': paybot.money(totals['received'])}
+
+    def get_spending_by_category(start_date=None, end_date=None):
+        rows = conn.execute(CATEGORY_SPENDING_SQL, (uid, *day_range(start_date, end_date, today.replace(day=1)), uid)).fetchall()
+        return {'categories': [{'label': row['label'], 'amount': paybot.money(row['amount_cents'])} for row in rows],
+                'note': paybot.CATEGORY_NOTE}
+
+    def get_monthly_budgets():
+        month = budget_month()
+        rows = conn.execute(BUDGET_SQL, (month, uid, uid)).fetchall()
+        return {'month': month.isoformat()[:7], 'categories': [
+            {'label': row['label'], 'spent': paybot.money(row['spent_cents']),
+             **({'limit': paybot.money(row['limit_cents']),
+                 'left': paybot.money(max(row['limit_cents'] - row['spent_cents'], 0))} if row['limit_cents'] else {})}
+            for row in rows if row['limit_cents'] or row['spent_cents']]}
+
+    def get_top_counterparties():
+        return {'counterparties': paybot.counterparty_facts(conn.execute(HISTORY_SQL, (uid,)).fetchall())}
+
+    return {fn.__name__: fn for fn in (get_accounts, search_transfers, get_period_totals,
+                                       get_spending_by_category, get_monthly_budgets, get_top_counterparties)}
+
 @app.get('/api/transfers')
 def history(user:User):
     with pool.connection() as c: return c.execute(HISTORY_SQL,(user['id'],)).fetchall()
@@ -670,9 +750,17 @@ def ask_paybot(body: paybot.PayBotQuestion, user: User):
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, 'Unrecognized time zone') from None
     kind, value = paybot.understand(body.question)
+    engine = paybot.provider()
+    if isinstance(engine, paybot.BedrockProvider) and kind not in paybot.HOW_TO and kind != 'lookup':
+        with pool.connection() as conn:
+            conn.execute('SET TRANSACTION READ ONLY')
+            result = paybot.ask_with_data_tools(engine.client, engine.model, body.question,
+                                                paybot_data_tools(conn, user['id'], tz), datetime.now(tz).date().isoformat())
+        if result:
+            return {'answer': result[0], 'display': None, 'provider': 'bedrock', 'sources': result[1]}
+        engine = paybot.LocalProvider()
     if kind in paybot.GUIDES or (kind == 'lookup' and value is None):
         return {'answer': paybot.LocalProvider().answer(body.question, 'lookup_help' if kind == 'lookup' else kind, None)}
-    engine = paybot.provider()
     recent_activity = None
     with pool.connection() as conn:
         conn.execute('SET TRANSACTION READ ONLY')

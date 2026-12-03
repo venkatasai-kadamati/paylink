@@ -14,7 +14,7 @@ type AnswerDisplay = {
   note?: string;
   summary?: string;
 };
-type Message = { speaker: 'You' | 'PayBot'; text: string; display?: AnswerDisplay | null };
+type Message = { speaker: 'You' | 'PayBot'; text: string; display?: AnswerDisplay | null; sources?: string[] };
 
 function Answer({display}: {display: AnswerDisplay}) {
   return <>
@@ -94,9 +94,9 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
         setQuestion(text);
         return;
       }
-      const {answer, display} = await response.json() as {answer: string; display?: AnswerDisplay | null};
+      const {answer, display, sources} = await response.json() as {answer: string; display?: AnswerDisplay | null; sources?: string[]};
       if (controller.signal.aborted) return;
-      setMessages(items => [...items, {speaker: 'PayBot', text: answer, display}]);
+      setMessages(items => [...items, {speaker: 'PayBot', text: answer, display, sources}]);
     } catch {
       if (controller.signal.aborted) return;
       setError('Could not reach PayBot. Check your connection and try again.');
@@ -125,8 +125,9 @@ export function PayBot({open, onClose, amountsHidden, onRevealAmounts}: {
         {suggestions.map(prompt => <button key={prompt} onClick={() => {void ask(prompt); input.current?.focus();}}>{prompt}</button>)}
       </div>}
       <div role="log" aria-label="PayBot conversation" aria-live="polite">
-        {messages.map(({speaker,text,display}, index) => <div className="paybot-message" key={index}><strong>{speaker}</strong>
+        {messages.map(({speaker,text,display,sources}, index) => <div className="paybot-message" key={index}><strong>{speaker}</strong>
           {display ? <Answer display={display}/> : <p>{text}</p>}
+          {sources?.length ? <p><small>Answered by Amazon Bedrock from your PayLink records: {sources.join(', ')}</small></p> : null}
         </div>)}
       </div>
       {waiting && <p role="status">Looking up your answer…</p>}

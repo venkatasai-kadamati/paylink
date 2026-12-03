@@ -252,3 +252,59 @@ def test_named_balance_matches_longest_overlaps_and_independent_accounts():
     assert labels('Savings and Vacation Savings balances') == ['Savings', 'Vacation Savings']
     assert labels('My checking balance') == ['Checking']
     assert labels('All my balances') == ['Savings', 'Vacation Savings', 'Checking']
+
+
+def test_bedrock_answers_free_form_questions_from_the_signed_in_users_rows(monkeypatch):
+    from botocore.exceptions import ClientError
+    monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
+    seen = []
+
+    def converse(messages, **options):
+        assert {spec['toolSpec']['name'] for spec in options['toolConfig']['tools']} == set(paybot.DATA_TOOLS)
+        last = messages[-1]['content']
+        if 'text' in last[0]:
+            return {'stopReason': 'tool_use', 'output': {'message': {'role': 'assistant', 'content': [
+                {'toolUse': {'toolUseId': 'a', 'name': 'get_accounts', 'input': {}}},
+                {'toolUse': {'toolUseId': 'b', 'name': 'search_transfers', 'input': {'direction': 'sent', 'limit': 25}}},
+                {'toolUse': {'toolUseId': 'c', 'name': 'get_period_totals', 'input': {'start_date': 'soon'}}},
+                {'toolUse': {'toolUseId': 'd', 'name': 'drop_tables', 'input': {}}},
+            ]}}}
+        seen.append({block['toolResult']['toolUseId']: block['toolResult']['content'][0]['json'] for block in last})
+        return {'stopReason': 'end_turn', 'output': {'message': {'content': [{'text': 'Answer from your records.'}]}}}
+
+    client = Mock()
+    client.converse.side_effect = converse
+    monkeypatch.setattr(paybot, 'provider', lambda: paybot.BedrockProvider(client, 'test-model'))
+    main.attempts.clear()
+    try:
+        with TestClient(main.app) as c:
+            for username in ('sai', 'siddhardth'):
+                assert c.post('/api/auth/demo', json={'username': username}).status_code == 200
+                accounts, history = c.get('/api/accounts').json(), c.get('/api/transfers').json()
+                body = c.post('/api/paybot', json={'question': 'Who did I pay and what is left?'}).json()
+                assert body == {'answer': 'Answer from your records.', 'display': None, 'provider': 'bedrock',
+                                'sources': ['Accounts', 'Transfers']}
+                result = seen[-1]
+                assert result['a']['total'] == paybot.money(sum(a['balance_cents'] for a in accounts))
+                assert {a['label'] for a in result['a']['accounts']} == {a['label'] for a in accounts}
+                sent = [t for t in history if t['direction'] == 'sent']
+                assert result['b']['match_count'] == len(sent)
+                assert [t['amount'] for t in result['b']['transfers']] == [paybot.money(t['amount_cents']) for t in sent[:25]]
+                assert 'error' in result['c'] and result['d'] == {'error': 'Unknown tool'}
+                assert c.get('/api/accounts').json() == accounts and c.get('/api/transfers').json() == history
+
+            client.converse.side_effect = [{'stopReason': 'end_turn', 'output': {'message': {'content': [{'text': 'Generic advice'}]}}}]
+            body = c.post('/api/paybot', json={'question': 'Show my balances'}).json()
+            assert body['provider'] == 'local' and 'Total balance' in body['answer']
+            client.converse.side_effect = ClientError({'Error': {'Code': 'ThrottlingException'}}, 'Converse')
+            assert c.post('/api/paybot', json={'question': 'Show my balances'}).json()['provider'] == 'local'
+    finally:
+        main.attempts.clear()
+
+
+def test_bedrock_region_can_differ_from_the_stack_region(monkeypatch):
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'bedrock')
+    monkeypatch.setenv('PAYBOT_BEDROCK_MODEL_ID', 'amazon.nova-lite-v1:0')
+    monkeypatch.setenv('AWS_REGION', 'us-east-1')
+    monkeypatch.setenv('PAYBOT_BEDROCK_REGION', 'us-east-2')
+    assert paybot.provider().client.meta.region_name == 'us-east-2'
