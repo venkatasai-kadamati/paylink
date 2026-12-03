@@ -101,7 +101,9 @@ terraform -chdir="$APP" apply foundation.tfplan
 ./cloud_project/scripts/bootstrap_aws_data.sh
 ```
 
-The foundation creates both ECS services at zero tasks. The bootstrap task runs the tracked migrations, provisions the restricted API role, loads the bank catalog and, if enabled, seeds the synthetic quick-test fixtures. It must exit zero before continuing. Existing demo fixtures are preserved on repeat runs; the demo profiles' regular passwords are random and are not required by quick-test sign-in. Pushes do not force any ECS service changes.
+The foundation creates both ECS services at zero tasks. The bootstrap task runs the tracked migrations, provisions the restricted API role, loads the bank catalog and, if enabled, seeds the synthetic quick-test fixtures. It must exit zero before continuing. Existing demo fixtures are preserved on repeat runs, and quick-test sign-in does not use passwords. Pushes do not force any ECS service changes.
+
+For the first demo-enabled bootstrap on a database without Dheeraj, store his initial password as a plain string **in AWS Secrets Manager** in the deployment region (not in Git, Terraform variables, or ECS overrides). Use the deployment KMS key and pass only the secret ARN as `-var="dheeraj_demo_password_secret_arn=<secret-arn>"` to Terraform. Only the bootstrap task reads it, and RDS stores an Argon2 hash. Repeat bootstrap runs leave the existing account and password unchanged. Supply the ARN again when recreating the database.
 
 ## 3. Enable services and capture evidence
 
@@ -126,7 +128,7 @@ URL=$(terraform -chdir="$APP" output -raw cloudfront_url)
 curl --fail --show-error --silent "$URL/api/health"
 ```
 
-Check that both target groups have the expected healthy replicas and that health reports `{"status":"ok","database":"connected","simulation":true}`. At the CloudFront URL, verify anonymous access, Sai/Siddhardth sign-in, a session reload, a small **synthetic** transfer and matching balance/history/receipt, insights, and sign-out. The browser uses one origin and secure cookies; all demo writes go to the isolated RDS database. Capture captioned, redacted service/network/screens for the report, and record observed metrics and recovery times using the [experiment guide](EXPERIMENTS.md). Load generation, killing a task and RDS failover are separate test actions that must be explicitly authorized before running. The historic screenshots are not proof of this run.
+Check that both target groups have the expected healthy replicas and that health reports `{"status":"ok","database":"connected","simulation":true}`. At the CloudFront URL, verify anonymous access, Sai/Dheeraj sign-in, a session reload, a small **synthetic** transfer and matching balance/history/receipt, insights, and sign-out. The browser uses one origin and secure cookies; all demo writes go to the isolated RDS database. Capture captioned, redacted service/network/screens for the report, and record observed metrics and recovery times using the [experiment guide](EXPERIMENTS.md). Load generation, killing a task and RDS failover are separate test actions that must be explicitly authorized before running. The historic screenshots are not proof of this run.
 
 If a target is unhealthy, inspect ECS events, bootstrap/application CloudWatch logs and the ALB target reason; don't print credentials. If the fresh rollout must be stopped, apply a reviewed plan with `enable_app_services = false`. Terraform reconciles the baseline desired count on later applies, so wait for scale-in before unrelated applies or explicitly review any count reset. For a later release rollback, reselect a retained, known-good image tag and plan; a container rollback does not roll back SQL migrations.
 

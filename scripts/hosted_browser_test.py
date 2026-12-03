@@ -46,7 +46,7 @@ def login(page,profile):
     page.goto(BASE,wait_until='networkidle')
     expect(page.get_by_role('heading',name='Sign in to PayLink')).to_be_visible()
     expect(page.get_by_role('button',name='Sign in as Sai')).to_be_visible()
-    expect(page.get_by_role('button',name='Sign in as Siddhardth')).to_be_visible()
+    expect(page.get_by_role('button',name='Sign in as Dheeraj')).to_be_visible()
     screenshot(page,'01-sign-in')
     exists=db('SELECT id FROM paylink.users WHERE username=%s',(profile['username'],))
     if not exists:

@@ -1,4 +1,4 @@
-"""Seed Sai/Siddhardth quick-test profiles into the AWS RDS (and supporting demo data).
+"""Seed Sai/Dheeraj quick-test profiles into the AWS RDS (and supporting demo data).
 
 Unlike scripts/seed.py, this is intentionally allowed against the private RDS used by
 the cloud_project stack. Simulated funds only.
@@ -32,6 +32,18 @@ if os.environ.get("PUBLIC_DEMO_ENABLED", "false") != "true":
 
 with psycopg.connect(admin) as c:
     banks = dict(c.execute("SELECT name,id FROM paylink.banks").fetchall())
+
+    if not c.execute("SELECT 1 FROM paylink.users WHERE id=%s", (uid("dheeraj"),)).fetchone():
+        password = os.environ.get("DHEERAJ_DEMO_PASSWORD")
+        if not password:
+            raise SystemExit("DHEERAJ_DEMO_PASSWORD is required to provision the Dheeraj demo profile")
+        c.execute(
+            """INSERT INTO paylink.users(id,username,email,full_name,password_hash)
+               VALUES(%s,%s,%s,%s,%s)""",
+            (uid("dheeraj"), "dheeraj", "dheeraj@gmail.com", "dheeraj reddy", ph.hash(password)),
+        )
+        c.execute("SELECT paylink.open_account(%s,%s,%s,%s)",
+                  (uid("dheeraj"), banks["Meridian Bank"], "checking", "Everyday checking"))
 
     for username, name, phone in [
         ("sai", "Sai Kadamati", "+15550101001"),
@@ -100,8 +112,8 @@ with psycopg.connect(admin) as c:
                 (datetime.now(timezone.utc) - timedelta(days=days, hours=2), row[0]),
             )
 
-    for u in ("sai", "siddhardth"):
+    for u in ("sai", "dheeraj"):
         row = c.execute("SELECT username,full_name FROM paylink.users WHERE username=%s", (u,)).fetchone()
         print("ok", dict(row) if hasattr(row, "keys") else row)
 
-print("Synthetic demo profiles ready: sai / siddhardth.")
+print("Synthetic demo profiles ready: sai / dheeraj.")

@@ -21,6 +21,11 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
     for username,name,phone in [('sai','Sai Kadamati','+15550101001'),('siddhardth','Siddhardth','+15550101002'),('maya','Maya Chen','+15550101003'),('alex','Alex Morgan','+15550101004')]:
         c.execute('INSERT INTO paylink.users(id,username,email,phone,full_name,password_hash) VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',
           (uid(username),username,username+'@paylink.test',phone,name,ph.hash('PaylinkDemo!2026')))
+    if not c.execute('SELECT 1 FROM paylink.users WHERE id=%s', (uid('dheeraj'),)).fetchone():
+        c.execute('INSERT INTO paylink.users(id,username,email,full_name,password_hash) VALUES(%s,%s,%s,%s,%s)',
+                  (uid('dheeraj'), 'dheeraj', 'dheeraj@gmail.com', 'dheeraj reddy', ph.hash('PaylinkDemo!2026')))
+        c.execute('SELECT paylink.open_account(%s,%s,%s,%s)',
+                  (uid('dheeraj'), uid('Meridian Bank'), 'checking', 'Everyday checking'))
     specs=[('sai-checking','sai','Meridian Bank','Everyday checking','checking',245000,'100000004821'),
            ('sai-savings','sai','Northstar Credit Union','Rainy day fund','savings',580000,'100000009304'),
            ('joint','sai','Pacific Trust','Shared expenses','checking',125000,'100000007106'),
@@ -46,4 +51,4 @@ with psycopg.connect(config['ADMIN_DATABASE_URL']) as c:
             row=c.execute('SELECT id FROM paylink.execute_transfer(%s,%s,%s,%s,%s,%s)',(uid(actor),uid(source),uid(dest),amount,memo,key)).fetchone()
             c.execute('UPDATE paylink.transfers SET created_at=%s WHERE id=%s',
                 (datetime.now(timezone.utc)-timedelta(days=days,hours=2),row[0]))
-print('Synthetic demo seeded. Local usernames: sai / siddhardth. Password documented in README.')
+print('Synthetic demo seeded. Quick login: sai / dheeraj.')

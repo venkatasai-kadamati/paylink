@@ -147,6 +147,22 @@ run "public_dns_delegation" {
   }
 }
 
+run "dheeraj_demo_password_is_bootstrap_only" {
+  command = plan
+
+  variables {
+    public_demo_enabled              = true
+    dheeraj_demo_password_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:dheeraj-demo-abcd12"
+  }
+
+  assert {
+    condition = local.dheeraj_bootstrap_secrets == tolist([
+      { name = "DHEERAJ_DEMO_PASSWORD", valueFrom = var.dheeraj_demo_password_secret_arn }
+    ])
+    error_message = "The bootstrap task must receive the Dheeraj password by secret ARN."
+  }
+}
+
 run "presentation_profile" {
   command = plan
 

@@ -1,8 +1,11 @@
 locals {
-  bootstrap_secrets = [
+  dheeraj_bootstrap_secrets = var.public_demo_enabled && var.dheeraj_demo_password_secret_arn != null ? [
+    { name = "DHEERAJ_DEMO_PASSWORD", valueFrom = var.dheeraj_demo_password_secret_arn }
+  ] : []
+  bootstrap_secrets = concat([
     { name = "ADMIN_DATABASE_URL", valueFrom = aws_secretsmanager_secret.db_admin.arn },
     { name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:database_url::" }
-  ]
+  ], local.dheeraj_bootstrap_secrets)
 }
 
 resource "aws_ecs_task_definition" "bootstrap" {

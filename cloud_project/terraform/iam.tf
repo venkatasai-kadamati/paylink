@@ -66,9 +66,12 @@ resource "aws_iam_role_policy" "bootstrap_execution_secrets" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = [aws_secretsmanager_secret.db_admin.arn, aws_secretsmanager_secret.app.arn]
+        Effect = "Allow"
+        Action = ["secretsmanager:GetSecretValue"]
+        Resource = concat(
+          [aws_secretsmanager_secret.db_admin.arn, aws_secretsmanager_secret.app.arn],
+          [for secret in local.dheeraj_bootstrap_secrets : secret.valueFrom],
+        )
       },
       {
         Effect    = "Allow"

@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 import csv
 import io
 import os
@@ -116,7 +116,9 @@ class Login(BaseModel):
     def normalize_login(cls, v): return lower_trim(v)
 
 class DemoLogin(BaseModel):
-    username: Literal['sai', 'siddhardth']
+    username: Literal['sai', 'dheeraj']
+
+DHEERAJ_DEMO_ID = uuid5(NAMESPACE_URL, 'paylink.demo/dheeraj')
 
 class Register(BaseModel):
     username: str = Field(pattern=USERNAME_RE.pattern)
@@ -324,7 +326,7 @@ def demo_login(body: DemoLogin, response: Response):
     with pool.connection() as c:
         row = c.execute('SELECT id,username,full_name FROM paylink.users WHERE username=%s',
                         (body.username,)).fetchone()
-    if not row:
+    if not row or (body.username == 'dheeraj' and row['id'] != DHEERAJ_DEMO_ID):
         raise HTTPException(503, 'Test profile is temporarily unavailable')
     session(response, row['id'])
     return row
