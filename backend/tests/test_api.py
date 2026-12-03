@@ -413,3 +413,52 @@ def test_workspace_inputs_are_cleaned_and_validated(monkeypatch):
             assert r.status_code == 422, (path, body, r.text)
             assert field in r.json()['errors'], r.json()
         assert c.get('/api/recipients', params={'q': 'x' * 255}).status_code == 422
+
+def test_leave_joint_account_api_and_last_owner_guard(monkeypatch):
+    from uuid import uuid4
+    from pathlib import Path
+    from dotenv import dotenv_values
+    import psycopg
+    from backend.app import main
+    monkeypatch.setattr(main, 'attempts', main.defaultdict(main.deque))
+    C = dotenv_values(Path(__file__).resolve().parents[2]/'.env')
+    tag = uuid4().hex[:8]
+    u1, u2 = 'leave_a_' + tag, 'leave_b_' + tag
+    ids = []; account_ids = []
+    try:
+        with TestClient(app) as c1, TestClient(app) as c2:
+            r1 = _register(c1, u1, u1 + '@test.dev')
+            r2 = _register(c2, u2, u2 + '@test.dev')
+            assert r1.status_code == 201 and r2.status_code == 201
+            ids += [r1.json()['id'], r2.json()['id']]
+            a1 = c1.get('/api/accounts').json()[0]
+            a2 = c2.get('/api/accounts').json()[0]
+            account_ids += [a1['id'], a2['id']]
+            # Sole owner and non-holder are blocked.
+            solo = c1.post(f"/api/accounts/{a1['id']}/leave")
+            assert solo.status_code == 409 and 'only owner' in solo.json()['detail']
+            non_holder = c2.post(f"/api/accounts/{a1['id']}/leave")
+            assert non_holder.status_code == 409 and 'do not hold' in non_holder.json()['detail']
+            # Invite u2 and accept so the account becomes joint.
+            inv = c1.post(f"/api/accounts/{a1['id']}/invitations", json={'username': u2})
+            assert inv.status_code == 201
+            acc = c2.post(f"/api/account-invitations/{inv.json()['id']}/decision", json={'decision': 'accepted'})
+            assert acc.status_code == 200
+            shared = next(x for x in c2.get('/api/accounts').json() if x['id'] == a1['id'])
+            assert shared['holder_count'] == 2
+            # u2 leaves the joint account.
+            left = c2.post(f"/api/accounts/{a1['id']}/leave")
+            assert left.status_code == 200 and left.json() == {'left': True, 'account_id': a1['id']}
+            assert all(x['id'] != a1['id'] for x in c2.get('/api/accounts').json())
+            assert c2.get(f"/api/accounts/{a1['id']}/holders").status_code == 404
+            # u1 still holds the account with balance intact and is now blocked as last owner.
+            remaining = next(x for x in c1.get('/api/accounts').json() if x['id'] == a1['id'])
+            assert remaining['holder_count'] == 1 and remaining['balance_cents'] == a1['balance_cents']
+            blocked = c1.post(f"/api/accounts/{a1['id']}/leave")
+            assert blocked.status_code == 409 and 'only owner' in blocked.json()['detail']
+    finally:
+        with psycopg.connect(C['ADMIN_DATABASE_URL']) as conn:
+            conn.execute('DELETE FROM paylink.account_invitations WHERE inviter_id=ANY(%s::uuid[])', (ids,))
+            conn.execute('DELETE FROM paylink.account_holders WHERE user_id=ANY(%s::uuid[])', (ids,))
+            conn.execute('DELETE FROM paylink.bank_accounts WHERE id=ANY(%s::uuid[])', (account_ids,))
+            conn.execute('DELETE FROM paylink.users WHERE id=ANY(%s::uuid[])', (ids,))
