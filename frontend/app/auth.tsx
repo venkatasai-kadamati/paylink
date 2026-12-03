@@ -312,11 +312,7 @@ export function Auth({
               <div className="demo-profile-grid">
                 {[
                   { name: "Sai", username: "sai", initials: "SK" },
-                  {
-                    name: "Siddhardth",
-                    username: "siddhardth",
-                    initials: "SP",
-                  },
+                  { name: "Dheeraj", username: "dheeraj", initials: "DR" },
                 ].map((d) => (
                   <button
                     key={d.username}

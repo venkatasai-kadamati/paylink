@@ -8,6 +8,7 @@ APP_ORIGIN="http://127.0.0.1:${SMOKE_PORT:-3300}"
 export APP_ORIGIN
 export POSTGRES_PASSWORD="$(python3 -c 'from secrets import token_hex; print(token_hex(24))')"
 export JWT_SECRET="$(python3 -c 'from secrets import token_hex; print(token_hex(48))')"
+export DHEERAJ_DEMO_PASSWORD="$(python3 -c 'from secrets import token_urlsafe; print(token_urlsafe(24))')"
 export DATABASE_URL="postgresql://paylink_api:$(python3 -c 'from secrets import token_hex; print(token_hex(24))')@db/postgres"
 export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@db/postgres"
 
@@ -30,7 +31,7 @@ docker exec "$NETWORK-db" pg_isready -h 127.0.0.1 -U postgres
 
 for attempt in 1 2; do
   docker run --rm --network "$NETWORK" -e ADMIN_DATABASE_URL -e DATABASE_URL \
-    -e PUBLIC_DEMO_ENABLED=true paylink-cloud-smoke-bootstrap
+    -e PUBLIC_DEMO_ENABLED=true -e DHEERAJ_DEMO_PASSWORD paylink-cloud-smoke-bootstrap
   echo "Bootstrap attempt $attempt succeeded against local PostgreSQL."
 done
 docker run -d --network "$NETWORK" --network-alias backend --name "$NETWORK-backend" \
@@ -67,7 +68,7 @@ else:
 with sync_playwright() as playwright:
     executable = os.environ.get("CHROMIUM_EXECUTABLE_PATH")
     browser = playwright.chromium.launch(executable_path=executable)
-    for button, heading in (("Sai", "Sai"), ("Siddhardth", "Siddhardth")):
+    for button, heading in (("Sai", "Sai"), ("Dheeraj", "dheeraj")):
         page = browser.new_page()
         page.goto(url)
         page.get_by_role("button", name=f"Sign in as {button}").click()
@@ -76,6 +77,11 @@ with sync_playwright() as playwright:
             page.reload()
         expect(page.get_by_role("heading", name=f"Hello, {heading}.")).to_be_visible()
         assert page.request.get(url + "/api/insights").ok
+        if button == "Dheeraj":
+            assert page.request.get(url + "/api/me").json()["email"] == "dheeraj@gmail.com"
+            assert page.request.post(url + "/api/auth/login", data={
+                "username": "dheeraj@gmail.com", "password": os.environ["DHEERAJ_DEMO_PASSWORD"],
+            }).ok
         page.close()
         print(f"PASS: {button} demo sign-in, session reload, and insights from packaged services")
     browser.close()

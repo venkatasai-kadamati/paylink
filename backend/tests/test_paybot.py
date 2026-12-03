@@ -49,7 +49,7 @@ def test_paybot_is_scoped_to_the_signed_in_user_and_cannot_write(monkeypatch):
             assert 'can’t make transfers' in ask('Send $1 to Siddhardth')
             assert c.get('/api/accounts').json() == accounts
             assert c.get('/api/transfers').json() == history
-            assert c.post('/api/auth/demo', json={'username': 'siddhardth'}).status_code == 200
+            assert c.post('/api/auth/login', json={'username': 'siddhardth', 'password': 'PaylinkDemo!2026'}).status_code == 200
             other_ids = {t['id'] for t in c.get('/api/transfers').json()}
             private = next(t for t in history if t['id'] not in other_ids)
             assert 'couldn’t find' in ask('Find transfer ' + private['id'])

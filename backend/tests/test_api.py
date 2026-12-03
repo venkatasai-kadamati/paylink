@@ -18,7 +18,7 @@ def test_workspace_bootstrap_matches_scoped_endpoints_and_validates_session(monk
     monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
     with TestClient(app) as client:
         assert client.get('/api/workspace').status_code == 401
-        for username in ('sai', 'siddhardth'):
+        for username in ('sai', 'dheeraj'):
             assert client.post('/api/auth/demo', json={'username': username}).status_code == 200
             response = client.get('/api/workspace', params={'time_zone': 'Pacific/Honolulu'})
             assert response.status_code == 200
@@ -48,18 +48,24 @@ def test_quick_demo_signin_is_explicit_and_limited_to_two_profiles(monkeypatch):
         assert client.get('/api/me').status_code==401
         monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
         assert client.post('/api/auth/demo', json={'username':'another_user'}).status_code==422
+        assert client.post('/api/auth/demo', json={'username':'siddhardth'}).status_code==422
         assert client.post('/api/auth/demo', json={'username':'sai'}, headers={'Origin':'https://evil.example'}).status_code==403
-        for username in ('sai','siddhardth'):
+        for username in ('sai','dheeraj'):
             response=client.post('/api/auth/demo', json={'username':username})
             assert response.status_code==200
             assert response.json()['username']==username
             assert 'password_hash' not in response.json()
             assert 'HttpOnly' in response.headers['set-cookie']
-            assert client.get('/api/me').json()['username']==username
+            user = client.get('/api/me').json()
+            assert user['username']==username
+            if username == 'dheeraj':
+                assert user['email'] == 'dheeraj@gmail.com'
+                assert user['full_name'] == 'dheeraj reddy'
             assert client.get('/api/accounts').json()
             assert client.post('/api/auth/logout').status_code==200
             assert client.get('/api/accounts').status_code==401
         assert client.post('/api/auth/login',json={'username':'sai','password':'wrong'}).status_code==401
+        assert client.post('/api/auth/login',json={'username':'siddhardth','password':'PaylinkDemo!2026'}).status_code==200
     main.attempts.clear()
 
 def test_authentication_and_csrf():

@@ -112,6 +112,12 @@ variable "public_demo_enabled" {
   default     = true
 }
 
+variable "dheeraj_demo_password_secret_arn" {
+  description = "ARN of the Secrets Manager string for initial Dheeraj demo account provisioning"
+  type        = string
+  default     = null
+}
+
 variable "image_tag" {
   description = "Release tag shared by both app images; the bootstrap image adds -bootstrap"
   type        = string

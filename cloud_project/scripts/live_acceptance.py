@@ -47,10 +47,11 @@ def run(base, artifacts):
         shot(sender, "01-sign-in")
         passed("CloudFront HTTPS, API and PostgreSQL health; signed-out accounts return 401")
 
-        for name in ("Sai", "Siddhardth"):
+        for name, username, greeting in (("Sai", "sai", "Sai"), ("Dheeraj", "dheeraj", "dheeraj")):
             sender.get_by_role("button", name=f"Sign in as {name}").click()
-            heading = sender.get_by_role("heading", name=f"Hello, {name}.")
+            heading = sender.get_by_role("heading", name=f"Hello, {greeting}.")
             expect(heading).to_be_visible()
+            assert api(sender, base, "/me")["username"] == username
             cookie = next(c for c in sender.context.cookies() if c["name"] == "paylink_session")
             assert cookie["secure"] and cookie["httpOnly"] and cookie["sameSite"] == "Strict"
             sender.reload()
