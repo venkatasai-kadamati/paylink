@@ -1,0 +1,11 @@
+project_name           = "paylink-class-demo"
+aws_region             = "us-east-1"
+public_dns_domain      = "paylinks.me"
+enable_app_services    = true
+frontend_desired_count = 1
+backend_desired_count  = 1
+backend_min_capacity   = 1
+backend_max_capacity   = 2
+db_instance_class      = "db.t4g.micro"
+db_multi_az            = false
+public_demo_enabled    = true
