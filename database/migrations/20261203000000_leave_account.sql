@@ -21,6 +21,7 @@ BEGIN
     IF (SELECT count(*) FROM paylink.account_holders WHERE account_id = p_account) <= 1 THEN
         RAISE EXCEPTION 'Cannot leave an account as its only owner';
     END IF;
+    DELETE FROM paylink.saved_recipients WHERE recipient_id = p_actor AND account_id = p_account;
     DELETE FROM paylink.account_holders WHERE user_id = p_actor AND account_id = p_account;
     RETURN p_account;
 END $$;

@@ -149,6 +149,7 @@ def case():
         c.execute('INSERT INTO paylink.account_holders(user_id,account_id) VALUES(%s,%s),(%s,%s)',(actor,a,other,b))
     yield actor,other,bank,a,b
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('DELETE FROM paylink.saved_recipients WHERE user_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.payment_requests WHERE requester_id IN(%s,%s)',(actor,other))
         c.execute('DELETE FROM paylink.account_invitations WHERE inviter_id IN(%s,%s) OR invitee_id IN(%s,%s)',(actor,other,actor,other))
         c.execute('DELETE FROM paylink.transfer_postings WHERE transfer_id IN (SELECT id FROM paylink.transfers WHERE source_account_id IN(%s,%s) OR destination_account_id IN(%s,%s))',(a,b,a,b))
@@ -513,12 +514,14 @@ def leave(actor,account):
         return c.execute('SELECT paylink.leave_account(%s,%s)',(actor,account)).fetchone()[0]
 
 def test_leave_account_removes_holder_blocks_last_owner_and_frees_slot(case):
-    u,v,bank,a,_=case
+    u,v,bank,a,b=case
     with pytest.raises(errors.RaiseException,match='do not hold'):
         leave(v,a)
     with pytest.raises(errors.RaiseException,match='only owner'):
         leave(u,a)
     decide(v,invite(u,a,v))
+    with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
+        c.execute('INSERT INTO paylink.saved_recipients(user_id,recipient_id,account_id) VALUES(%s,%s,%s),(%s,%s,%s)',(u,v,a,u,v,b))
     with psycopg.connect(C['DATABASE_URL']) as c:
         for _ in range(2):
             c.execute("SELECT paylink.open_account(%s,%s,'savings','Slot filler')",(v,bank))
@@ -527,6 +530,8 @@ def test_leave_account_removes_holder_blocks_last_owner_and_frees_slot(case):
     assert leave(v,a)==a
     with psycopg.connect(C['ADMIN_DATABASE_URL']) as c:
         assert c.execute('SELECT count(*) FROM paylink.account_holders WHERE account_id=%s',(a,)).fetchone()==(1,)
+        assert c.execute('SELECT count(*) FROM paylink.saved_recipients WHERE recipient_id=%s AND account_id=%s',(v,a)).fetchone()==(0,)
+        assert c.execute('SELECT count(*) FROM paylink.saved_recipients WHERE recipient_id=%s AND account_id=%s',(v,b)).fetchone()==(1,)
     with psycopg.connect(C['DATABASE_URL']) as c:
         assert c.execute("SELECT paylink.open_account(%s,%s,'savings','Freed slot')",(v,bank)).fetchone()[0]
     with pytest.raises(errors.RaiseException,match='only owner'):
