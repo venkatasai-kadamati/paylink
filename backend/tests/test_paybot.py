@@ -252,3 +252,100 @@ def test_named_balance_matches_longest_overlaps_and_independent_accounts():
     assert labels('Savings and Vacation Savings balances') == ['Savings', 'Vacation Savings']
     assert labels('My checking balance') == ['Checking']
     assert labels('All my balances') == ['Savings', 'Vacation Savings', 'Checking']
+
+
+def test_bedrock_answers_free_form_questions_from_the_signed_in_users_rows(monkeypatch):
+    from botocore.exceptions import ClientError
+    monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
+    seen = []
+
+    def converse(messages, **options):
+        assert {spec['toolSpec']['name'] for spec in options['toolConfig']['tools']} == set(paybot.DATA_TOOLS)
+        last = messages[-1]['content']
+        if 'text' in last[0]:
+            return {'stopReason': 'tool_use', 'output': {'message': {'role': 'assistant', 'content': [
+                {'toolUse': {'toolUseId': 'a', 'name': 'get_accounts', 'input': {}}},
+                {'toolUse': {'toolUseId': 'b', 'name': 'search_transfers', 'input': {'direction': 'sent', 'limit': 25}}},
+                {'toolUse': {'toolUseId': 'c', 'name': 'get_period_totals', 'input': {'start_date': 'soon'}}},
+                {'toolUse': {'toolUseId': 'd', 'name': 'drop_tables', 'input': {}}},
+            ]}}}
+        seen.append({block['toolResult']['toolUseId']: block['toolResult']['content'][0]['json'] for block in last})
+        return {'stopReason': 'end_turn', 'output': {'message': {'content': [{'text': 'Answer from your records.'}]}}}
+
+    client = Mock()
+    client.converse.side_effect = converse
+    monkeypatch.setattr(paybot, 'provider', lambda: paybot.BedrockProvider(client, 'test-model'))
+    main.attempts.clear()
+    try:
+        with TestClient(main.app) as c:
+            for username in ('sai', 'dheeraj'):
+                assert c.post('/api/auth/demo', json={'username': username}).status_code == 200
+                accounts, history = c.get('/api/accounts').json(), c.get('/api/transfers').json()
+                body = c.post('/api/paybot', json={'question': 'Who did I pay and what is left?'}).json()
+                assert body == {'answer': 'Answer from your records.', 'display': None, 'provider': 'bedrock',
+                                'sources': ['Accounts', 'Transfers']}
+                result = seen[-1]
+                assert result['a']['total'] == paybot.money(sum(a['balance_cents'] for a in accounts))
+                assert {a['label'] for a in result['a']['accounts']} == {a['label'] for a in accounts}
+                sent = [t for t in history if t['direction'] == 'sent']
+                assert result['b']['match_count'] == len(sent)
+                assert [t['amount'] for t in result['b']['transfers']] == [paybot.money(t['amount_cents']) for t in sent[:25]]
+                assert 'error' in result['c'] and result['d'] == {'error': 'Unknown tool'}
+                assert c.get('/api/accounts').json() == accounts and c.get('/api/transfers').json() == history
+
+            client.converse.side_effect = [{'stopReason': 'end_turn', 'output': {'message': {'content': [{'text': 'Generic advice'}]}}}]
+            body = c.post('/api/paybot', json={'question': 'Show my balances'}).json()
+            assert body['provider'] == 'local' and 'Total balance' in body['answer']
+            client.converse.side_effect = ClientError({'Error': {'Code': 'ThrottlingException'}}, 'Converse')
+            assert c.post('/api/paybot', json={'question': 'Show my balances'}).json()['provider'] == 'local'
+    finally:
+        main.attempts.clear()
+
+
+def test_bedrock_region_can_differ_from_the_stack_region(monkeypatch):
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'bedrock')
+    monkeypatch.setenv('PAYBOT_BEDROCK_MODEL_ID', 'amazon.nova-lite-v1:0')
+    monkeypatch.setenv('AWS_REGION', 'us-east-1')
+    monkeypatch.setenv('PAYBOT_BEDROCK_REGION', 'us-east-2')
+    assert paybot.provider().client.meta.region_name == 'us-east-2'
+
+
+def test_named_counterparty():
+    assert paybot.named_counterparty('How much did I send Dheeraj this month?') == 'dheeraj'
+    assert paybot.named_counterparty('What did I receive from Siddhardth today?') == 'siddhardth'
+    assert paybot.named_counterparty('How much did I send this month?') is None
+    assert paybot.named_counterparty('Spending by category') is None
+
+
+def test_local_answers_recipient_totals_and_budgets(monkeypatch):
+    from zoneinfo import ZoneInfo
+    monkeypatch.setenv('PUBLIC_DEMO_ENABLED', 'true')
+    monkeypatch.setenv('PAYBOT_PROVIDER', 'local')
+    main.attempts.clear()
+    try:
+        with TestClient(main.app) as c:
+            assert c.post('/api/auth/demo', json={'username': 'sai'}).status_code == 200
+            tz = ZoneInfo('America/Chicago')
+            month = datetime.now(tz).strftime('%Y-%m')
+            sent = sum(t['amount_cents'] for t in c.get('/api/transfers').json() if t['direction'] == 'sent'
+                       and t['counterparty'].casefold().startswith('siddhardth')
+                       and datetime.fromisoformat(t['created_at']).astimezone(tz).strftime('%Y-%m') == month)
+            ask = lambda q: c.post('/api/paybot', json={'question': q, 'time_zone': 'America/Chicago'}).json()
+            assert ask('How much did I send Dheeraj this month?')['answer'].startswith(
+                'This month: sent $0.00 to Dheeraj, received $0.00 from Dheeraj')
+            body = ask('How much did I send Siddhardth this month?')
+            assert f'sent {paybot.money(sent)} to Siddhardth' in body['answer']
+            assert body['display']['heading'].startswith('This month · Siddhardth')
+
+            budgets = c.get('/api/spending-budgets').json()
+            category = budgets['categories'][0]
+            original = category['limit_cents']
+            assert c.post('/api/spending-budgets', json={'month_start': budgets['month_start'], 'category_code': category['code'],
+                                                       'limit_cents': category['spent_cents'] + 5000}).status_code == 200
+            body = ask('What’s left in my budgets?')
+            assert body['provider'] == 'local'
+            assert f"{category['label']}: $50.00 left of {paybot.money(category['spent_cents'] + 5000)}" in body['answer']
+            assert c.post('/api/spending-budgets', json={'month_start': budgets['month_start'], 'category_code': category['code'],
+                                                       'limit_cents': original}).status_code == 200
+    finally:
+        main.attempts.clear()

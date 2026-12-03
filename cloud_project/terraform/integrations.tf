@@ -7,13 +7,19 @@ data "aws_kms_alias" "deployment" {
 locals {
   account_id = data.aws_caller_identity.current.account_id
   bedrock_inference_resources = [
-    "arn:aws:bedrock:${var.aws_region}::foundation-model/${var.paybot_model_id}",
+    "arn:aws:bedrock:${var.paybot_region}::foundation-model/${var.paybot_model_id}",
   ]
 }
 
 variable "enable_backend_integrations" {
   type    = bool
   default = true
+}
+
+variable "paybot_region" {
+  description = "Bedrock region for PayBot; us-east-1 has no Nova on-demand quota on this account"
+  type        = string
+  default     = "us-east-2"
 }
 
 variable "paybot_model_id" {

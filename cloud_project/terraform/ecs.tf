@@ -118,6 +118,7 @@ resource "aws_ecs_task_definition" "backend" {
         ] : [], var.enable_backend_integrations ? [
         { name = "PAYBOT_PROVIDER", value = "bedrock" },
         { name = "PAYBOT_BEDROCK_MODEL_ID", value = var.paybot_model_id },
+        { name = "PAYBOT_BEDROCK_REGION", value = var.paybot_region },
         { name = "PAYLINK_NOTIFICATION_QUEUE_URL", value = aws_sqs_queue.notifications.url },
         { name = "PAYLINK_EMAIL_FROM", value = coalesce(var.notification_from_email, "disabled") },
         { name = "PAYLINK_EMAIL_DEMO_RECIPIENT", value = coalesce(var.notification_to_email, "disabled") },
