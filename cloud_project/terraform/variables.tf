@@ -129,3 +129,9 @@ variable "enable_app_services" {
   type        = bool
   default     = false
 }
+
+variable "paybot_groq_api_key_secret_arn" {
+  description = "Optional Secrets Manager ARN of a Groq API key; when set, PayBot uses Groq instead of Bedrock"
+  type        = string
+  default     = null
+}
